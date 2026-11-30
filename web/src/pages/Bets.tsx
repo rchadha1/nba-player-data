@@ -173,7 +173,6 @@ export default function Bets() {
     pick:         "OVER" as "OVER" | "UNDER",
     result:       "" as BetResult | "",
     actual_value: "",
-    line_type:    "standard" as "standard" | "goblin" | "demon",
     grade:        "" as "" | "STRONG" | "SOLID" | "LEAN" | "SKIP",
     notes:        "",
   });
@@ -234,9 +233,9 @@ export default function Bets() {
       pick:         form.pick,
       result:       form.result       || undefined,
       actual_value: form.actual_value ? parseFloat(form.actual_value) : undefined,
-      line_type:    form.line_type,
       grade:        form.grade        || undefined,
-      notes:        notesRef.current?.value || undefined,
+      // The page only shows Kalshi bets; with no market link, this prefix marks it as one
+      notes:        `Kalshi ${notesRef.current?.value ?? ""}`.trim(),
     });
     if (notesRef.current) notesRef.current.value = "";
     setForm(f => ({ ...f, player_name: "", line: "", actual_value: "", result: "", grade: "" }));
@@ -455,11 +454,6 @@ export default function Bets() {
             <select className={sel} value={form.pick} onChange={e => setForm(f => ({ ...f, pick: e.target.value as "OVER" | "UNDER" }))}>
               <option value="OVER">OVER</option>
               <option value="UNDER">UNDER</option>
-            </select>
-            <select className={sel} value={form.line_type} onChange={e => setForm(f => ({ ...f, line_type: e.target.value as "standard" | "goblin" | "demon" }))}>
-              <option value="standard">Standard</option>
-              <option value="goblin">Goblin</option>
-              <option value="demon">Demon</option>
             </select>
             <GradeSelect value={form.grade} onChange={v => setForm(f => ({ ...f, grade: v as "" | "STRONG" | "SOLID" | "LEAN" | "SKIP" }))} />
             <ResultSelect value={form.result} onChange={v => setForm(f => ({ ...f, result: v as BetResult | "" }))} />

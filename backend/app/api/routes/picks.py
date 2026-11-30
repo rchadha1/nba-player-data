@@ -7,6 +7,12 @@ from app.services.game_analysis_service import analyze_game
 
 router = APIRouter()
 
+# The Bets page shows Kalshi bets only. Older non-Kalshi picks (April–May 2026) stay in
+# bet_picks but aren't returned. App slips save the market's link; picks typed in by hand
+# have no link, so their notes start with "Kalshi".
+_KALSHI_ONLY = " AND (kalshi_url IS NOT NULL OR notes LIKE ?)"
+_KALSHI_NOTE = "Kalshi%"
+
 
 class CreatePickRequest(BaseModel):
     game_date: Optional[str] = None
@@ -61,8 +67,8 @@ def list_picks(
     limit: int = 200,
     user: dict = Depends(get_current_user),
 ):
-    query = "SELECT * FROM bet_picks WHERE user_id=?"
-    params: list = [user["id"]]
+    query = "SELECT * FROM bet_picks WHERE user_id=?" + _KALSHI_ONLY
+    params: list = [user["id"], _KALSHI_NOTE]
     if player_id:
         query += " AND player_id=?"
         params.append(player_id)
@@ -81,8 +87,8 @@ def list_picks(
 
 @router.get("/stats")
 def pick_stats(player_id: Optional[str] = None, user: dict = Depends(get_current_user)):
-    query = "SELECT * FROM bet_picks WHERE user_id=? AND result IS NOT NULL"
-    params: list = [user["id"]]
+    query = "SELECT * FROM bet_picks WHERE user_id=? AND result IS NOT NULL" + _KALSHI_ONLY
+    params: list = [user["id"], _KALSHI_NOTE]
     if player_id:
         query += " AND player_id=?"
         params.append(player_id)
