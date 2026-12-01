@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/client";
 import type { SeasonGame, TeammateShots, TonightEdges } from "@/api/client";
-import { evaluateBets, kalshiOrderUrl, topPickGap, TOP_PICK_GAP } from "@/lib/betEvaluator";
+import { evaluateBets, kalshiOrderUrl, topPickGap, TOP_PICK_GAP, TOP_PICK_MIN_PROB } from "@/lib/betEvaluator";
 import type { BetEvaluation } from "@/lib/betEvaluator";
 import { AddToSlipModal } from "@/components/AddToSlipModal";
 import { BetRow } from "@/components/BetRow";
@@ -113,7 +113,7 @@ export function TopPicks() {
       )}
       {!loading && data?.status === "ok" && picks.length > 0 && (
         <p className="px-4 py-2 text-[11px] text-muted-foreground border-t">
-          Shown: Solid and Strong bets where the player's season record beats Kalshi's price by {Math.round(TOP_PICK_GAP * 100)}+ points.
+          Shown: Solid and Strong bets with a model chance of {Math.round(TOP_PICK_MIN_PROB * 100)}% or more, where the player's season record beats Kalshi's price by {Math.round(TOP_PICK_GAP * 100)}+ points.
           Experimental — not yet proven against real results.
         </p>
       )}

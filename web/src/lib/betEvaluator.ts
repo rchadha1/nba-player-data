@@ -66,10 +66,13 @@ export function seasonRecord(games: SeasonGame[], bet: BetEvaluation): { hits: n
 // Top Picks: SOLID/STRONG bets whose season record beats the price by at least this much,
 // i.e. both the model and the player's own history say the market is too low
 export const TOP_PICK_GAP = 0.10;
+// ...and whose model chance is at least this, so long shots don't make the list
+export const TOP_PICK_MIN_PROB = 0.40;
 
 /** Season record minus price (e.g. 0.83 − 0.57 = 0.26), or null if the bet isn't a Top Pick. */
 export function topPickGap(games: SeasonGame[], bet: BetEvaluation): number | null {
   if (bet.grade !== "SOLID" && bet.grade !== "STRONG") return null;
+  if (bet.prob < TOP_PICK_MIN_PROB) return null;
   const r = seasonRecord(games, bet);
   if (!r.n) return null;
   const gap = r.hits / r.n - bet.price;

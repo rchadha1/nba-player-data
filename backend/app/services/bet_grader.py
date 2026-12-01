@@ -22,6 +22,7 @@ MARKET_GAP     = 0.12
 TIGHT_SPREAD   = 0.10
 MIN_NO_PRICE   = 0.27
 TOP_PICK_GAP   = 0.10
+TOP_PICK_MIN_PROB = 0.40
 
 _GRADE_ORDER = {"STRONG": 0, "SOLID": 1, "LEAN": 2, "SKIP": 3}
 
@@ -224,6 +225,8 @@ def season_record(games: list[dict], bet: dict) -> tuple[int, int]:
 
 def is_top_pick(games: list[dict], bet: dict) -> bool:
     if bet["grade"] not in ("SOLID", "STRONG"):
+        return False
+    if bet["prob"] < TOP_PICK_MIN_PROB:
         return False
     hits, n = season_record(games, bet)
     return n > 0 and hits / n - bet["price"] >= TOP_PICK_GAP
