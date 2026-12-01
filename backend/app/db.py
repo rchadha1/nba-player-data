@@ -120,7 +120,8 @@ def init_db():
                 predicted_value REAL,
                 notes           TEXT,
                 prediction_id   INTEGER,
-                kalshi_url      TEXT
+                kalshi_url      TEXT,
+                parlay          TEXT
             )
         """)
         execute(conn, """

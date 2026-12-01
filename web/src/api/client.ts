@@ -437,6 +437,8 @@ export interface BetPick {
   notes: string | null;
   prediction_id: number | null;
   kalshi_url: string | null;
+  parlay: string | null;                // name of the parlay this bet is in; null = straight bet
+  parlay_result?: BetResult | null;     // the whole parlay's result (listPicks only); null = pending
 }
 
 export interface PickStats {
@@ -449,6 +451,7 @@ export interface PickStats {
   by_grade: Record<string, { wins: number; losses: number; total: number; win_rate: number | null }>;
   by_line_type: Record<string, { wins: number; losses: number; total: number; win_rate: number | null }>;
   by_prop_pick: Record<string, Record<string, { wins: number; losses: number; total: number; win_rate: number | null }>>;
+  parlays?: { wins: number; losses: number; voids: number };   // each parlay counted once; not in the numbers above
 }
 
 export interface TodayGame {
@@ -667,6 +670,7 @@ export const api = {
     result?: BetResult; actual_value?: number;
     line_type?: string; grade?: string; predicted_value?: number;
     notes?: string; prediction_id?: number; kalshi_url?: string;
+    parlay?: string; new_parlay?: boolean;
   }) => request<BetPick>("/api/picks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
 
   listPicks: (params?: { player_id?: string; game_label?: string; result?: string }) => {

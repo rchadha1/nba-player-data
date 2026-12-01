@@ -249,8 +249,9 @@ export default function Bets() {
     await load();
   }
 
-  const pending = picks.filter(p => !p.result);
-  const settled = picks.filter(p =>  p.result);
+  const parlayLegs = picks.filter(p => p.parlay);
+  const pending = picks.filter(p => !p.parlay && !p.result);
+  const settled = picks.filter(p => !p.parlay &&  p.result);
 
   return (
     <div className="space-y-6">
@@ -387,7 +388,7 @@ export default function Bets() {
                 {Array.from(
                   new Map(
                     picks
-                      .filter(p => p.game_label)
+                      .filter(p => p.game_label && !p.parlay)
                       .map(p => {
                         const compositeKey = p.game_date ? `${p.game_label}||${p.game_date}` : p.game_label!;
                         return [compositeKey, { label: p.game_label!, date: p.game_date }] as const;
@@ -469,6 +470,16 @@ export default function Bets() {
 
       {loading && <p className="text-muted-foreground text-sm">Loading…</p>}
 
+      {parlayLegs.length > 0 && (
+        <div>
+          <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">
+            Parlays{stats?.parlays && ` · ${stats.parlays.wins}W / ${stats.parlays.losses}L${stats.parlays.voids > 0 ? ` · ${stats.parlays.voids} void` : ""}`}
+          </h2>
+          <PickTable picks={parlayLegs} onEdit={setEditPick} onDelete={handleDelete}
+            onAnalyze={(label, date) => setAnalysis({ gameLabel: label, gameDate: date })} />
+        </div>
+      )}
+
       {pending.length > 0 && (
         <div>
           <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">Pending ({pending.length})</h2>
@@ -513,7 +524,7 @@ function PickTable({ picks, onEdit, onDelete, onAnalyze }: {
   const { isPremium } = useAuth();
   const groups: Record<string, BetPick[]> = {};
   for (const p of picks) {
-    const key = p.game_label
+    const key = p.parlay ? p.parlay : p.game_label
       ? (p.game_date ? `${p.game_label} · ${p.game_date}` : p.game_label)
       : (p.game_date || "No game");
     if (!groups[key]) groups[key] = [];
@@ -532,6 +543,7 @@ function PickTable({ picks, onEdit, onDelete, onAnalyze }: {
         const gameDate  = gpicks.find(p => p.game_date)?.game_date ?? "";
         const gameLabel = gpicks.find(p => p.game_label)?.game_label ?? game;
         const isCollapsed = !!collapsed[game];
+        const { parlay, parlay_result: parlayResult = null } = gpicks[0];
         return (
           <div key={game} className="rounded-lg border border-border overflow-hidden">
             <div className="px-4 py-2 bg-muted/50 flex items-center justify-between border-b gap-2">
@@ -540,8 +552,14 @@ function PickTable({ picks, onEdit, onDelete, onAnalyze }: {
                 {game}
               </button>
               <div className="flex items-center gap-2 shrink-0">
-                {nSettled > 0 && <span className="text-xs text-muted-foreground">{wins}W / {losses}L</span>}
-                {nSettled > 0 && isPremium && (
+                {parlay && (
+                  <span className={cn("text-sm", resultColor(parlayResult))}>
+                    {parlayResult === "VOID" ? "VOID (check Kalshi)"
+                      : parlayResult ?? (gpicks.length < 2 ? "needs 2+ bets" : "pending")}
+                  </span>
+                )}
+                {!parlay && nSettled > 0 && <span className="text-xs text-muted-foreground">{wins}W / {losses}L</span>}
+                {!parlay && nSettled > 0 && isPremium && (
                   <button
                     onClick={() => onAnalyze(gameLabel, gameDate)}
                     className="text-[10px] font-semibold px-2 py-0.5 rounded border border-primary/40 text-primary hover:bg-primary hover:text-primary-foreground transition-colors"

@@ -146,10 +146,10 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
           )}
           <button
             onClick={onAdd}
-            disabled={added}
+            title={added ? "Already saved. Click to add it to a parlay." : undefined}
             className={`text-xs font-semibold px-2.5 py-1 rounded border transition-colors ${
               added
-                ? "border-emerald-500 text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 cursor-default"
+                ? "border-emerald-500 text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40"
                 : "border-primary/40 text-primary hover:bg-primary hover:text-primary-foreground"
             }`}
           >

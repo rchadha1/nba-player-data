@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { api } from "@/api/client";
+import type { BetPick } from "@/api/client";
+import { ParlayForm } from "@/components/ParlayForm";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { BetEvaluation } from "@/lib/betEvaluator";
 import { PROPS } from "@/lib/constants";
 import { useModelChoice } from "@/lib/modelChoice";
+import { betKey } from "@/lib/savedBets";
 
 const inp = "h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 const sel = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
@@ -32,6 +35,9 @@ interface Props {
 }
 
 export function AddToSlipModal({ bet, playerId, playerName, kalshiUrl, gameId, onClose, onAdded }: Props) {
+  const [tab, setTab] = useState<"straight" | "parlay">("straight");
+  const [picks, setPicks] = useState<BetPick[] | null>(null);   // null while loading
+  const [picksFailed, setPicksFailed] = useState(false);
   const [slipMode, setSlipMode] = useState<"existing" | "new">(gameId ? "new" : "existing");
   const [existingSlips, setExistingSlips] = useState<{ label: string; game_date: string | null }[]>([]);
 
@@ -44,6 +50,9 @@ export function AddToSlipModal({ bet, playerId, playerName, kalshiUrl, gameId, o
   const [rosterLoading, setRosterLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const { choice: model } = useModelChoice();
+  // Record the exact Kalshi contract and price, so saved picks can be checked against what was
+  // paid, and which model graded it (no tag = Original)
+  const kalshiNote = `Kalshi ${bet.side === "YES" ? `YES ${bet.prop} ${bet.line + 0.5}+` : `UNDER ${bet.line + 0.5} ${bet.prop} (NO)`} @ ${Math.round(bet.price * 100)}¢${model === "blend" ? " · Blend" : ""}`;
 
   const [form, setForm] = useState({
     game_date:    todayStr(),
@@ -56,20 +65,23 @@ export function AddToSlipModal({ bet, playerId, playerName, kalshiUrl, gameId, o
     grade:        bet.grade as "" | "STRONG" | "SOLID" | "LEAN" | "SKIP",
     result:       "" as "" | "WIN" | "LOSS" | "PUSH",
     actual_value: "",
-    // Record the exact Kalshi contract and price, so saved picks can be checked against what was
-    // paid, and which model graded it (no tag = Original)
-    notes:        `Kalshi ${bet.side === "YES" ? `YES ${bet.prop} ${bet.line + 0.5}+` : `UNDER ${bet.line + 0.5} ${bet.prop} (NO)`} @ ${Math.round(bet.price * 100)}¢${model === "blend" ? " · Blend" : ""}`,
+    notes:        kalshiNote,
   });
+
+  // The "Added" button stays clickable for parlays, so point out a repeat straight bet
+  const savedToday = (picks ?? []).some(p => !p.parlay && p.game_date === todayStr()
+    && betKey(p.player_name, p.prop) === betKey(playerName, bet.prop));
 
   useEffect(() => {
     api.listPicks().then(picks => {
+      setPicks(picks);
       const seen = new Map<string, string | null>();
       for (const p of picks) {
-        const key = p.game_label ?? "";
+        const key = p.parlay ? "" : p.game_label ?? "";
         if (key && !seen.has(key)) seen.set(key, p.game_date);
       }
       setExistingSlips(Array.from(seen.entries()).map(([label, game_date]) => ({ label, game_date })));
-    }).catch(() => {});
+    }).catch(() => setPicksFailed(true));
 
     api.getPlayoffGames().catch(() => []).then(g => setPlayoffGames(g ?? []));
   }, []);
@@ -155,7 +167,45 @@ export function AddToSlipModal({ bet, playerId, playerName, kalshiUrl, gameId, o
           </button>
         </div>
 
+        <div className="flex border-b border-border text-sm shrink-0">
+          {(["straight", "parlay"] as const).map(t => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTab(t)}
+              className={cn(
+                "flex-1 py-2 font-medium border-b-2 transition-colors",
+                tab === t ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {t === "straight" ? "Straight" : "Parlay"}
+            </button>
+          ))}
+        </div>
+
+        {tab === "parlay" ? (picks ? (
+          <ParlayForm
+            bet={bet}
+            playerId={playerId}
+            playerName={playerName}
+            kalshiUrl={kalshiUrl}
+            gameLabel={playoffGames.find(g => g.id === gameId)?.label}
+            fallbackDate={todayStr()}
+            notes={kalshiNote}
+            picks={picks}
+            onSaved={() => { onAdded(); onClose(); }}
+          />
+        ) : (
+          <p className="px-5 py-6 text-sm text-muted-foreground">
+            {picksFailed ? "Couldn't load your parlays. Close this and try again." : "Loading your parlays…"}
+          </p>
+        )) : (
         <form onSubmit={handleSubmit} className="px-5 py-4 grid grid-cols-2 gap-2 overflow-y-auto">
+          {savedToday && (
+            <p className="col-span-2 text-xs text-amber-600 dark:text-amber-400">
+              You already saved a straight {bet.prop} bet on {playerName} today. Saving this will add another one.
+            </p>
+          )}
 
           <div className="col-span-2 flex rounded-md border border-input overflow-hidden text-sm">
             {(["existing", "new"] as const).map(mode => (
@@ -297,6 +347,7 @@ export function AddToSlipModal({ bet, playerId, playerName, kalshiUrl, gameId, o
             {saving ? "Saving…" : "Add to Slip"}
           </Button>
         </form>
+        )}
       </div>
     </div>
   );

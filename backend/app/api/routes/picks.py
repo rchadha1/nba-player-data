@@ -14,6 +14,27 @@ _KALSHI_ONLY = " AND (kalshi_url IS NOT NULL OR notes LIKE ?)"
 _KALSHI_NOTE = "Kalshi%"
 
 
+def _parlay_result(results: list) -> Optional[str]:
+    """One loss loses the parlay, and it wins only if every bet wins. A void or push with no
+    loss makes it VOID (left out of the record): Kalshi may not simply drop that bet.
+    None = still pending, or fewer than 2 bets."""
+    if len(results) < 2:
+        return None
+    if "LOSS" in results:
+        return "LOSS"
+    if not all(results):
+        return None
+    return "WIN" if all(r == "WIN" for r in results) else "VOID"
+
+
+def _parlay_results(conn, user_id: str) -> dict[str, Optional[str]]:
+    """{parlay name: result}, from all of its bets (the list endpoint only returns the newest)."""
+    legs: dict[str, list] = {}
+    for r in fetchall(conn, "SELECT parlay, result FROM bet_picks WHERE user_id=? AND parlay IS NOT NULL", (user_id,)):
+        legs.setdefault(r["parlay"], []).append(r["result"])
+    return {name: _parlay_result(results) for name, results in legs.items()}
+
+
 class CreatePickRequest(BaseModel):
     game_date: Optional[str] = None
     game_label: Optional[str] = None
@@ -30,6 +51,8 @@ class CreatePickRequest(BaseModel):
     notes: Optional[str] = None
     prediction_id: Optional[int] = None
     kalshi_url: Optional[str] = None
+    parlay: Optional[str] = None   # parlay name; None = straight bet
+    new_parlay: bool = False       # refuse a name already in use, so it can't join an old parlay
 
 
 class UpdatePickRequest(BaseModel):
@@ -46,15 +69,19 @@ class UpdatePickRequest(BaseModel):
 
 @router.post("")
 def create_pick(req: CreatePickRequest, user: dict = Depends(get_current_user)):
+    parlay = (req.parlay or "").strip() or None
     with get_conn() as conn:
+        if parlay and req.new_parlay and fetchone(
+                conn, "SELECT id FROM bet_picks WHERE user_id=? AND LOWER(parlay)=LOWER(?)", (user["id"], parlay)):
+            raise HTTPException(status_code=409, detail="You already have a parlay with that name")
         cur = execute(conn, """
             INSERT INTO bet_picks
               (user_id, game_date, game_label, player_id, player_name, prop, line, pick,
-               result, actual_value, line_type, grade, predicted_value, notes, prediction_id, kalshi_url)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id
+               result, actual_value, line_type, grade, predicted_value, notes, prediction_id, kalshi_url, parlay)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id
         """, (user["id"], req.game_date, req.game_label, req.player_id, req.player_name,
               req.prop, req.line, req.pick, req.result, req.actual_value,
-              req.line_type, req.grade, req.predicted_value, req.notes, req.prediction_id, req.kalshi_url))
+              req.line_type, req.grade, req.predicted_value, req.notes, req.prediction_id, req.kalshi_url, parlay))
         row = fetchone(conn, "SELECT * FROM bet_picks WHERE id=?", (lastrowid(conn, cur),))
     return row
 
@@ -82,22 +109,27 @@ def list_picks(
     params.append(limit)
 
     with get_conn() as conn:
-        return fetchall(conn, query, params)
+        rows = fetchall(conn, query, params)
+        parlays = _parlay_results(conn, user["id"])
+    return [{**r, "parlay_result": parlays.get(r["parlay"])} for r in rows]
 
 
 @router.get("/stats")
 def pick_stats(player_id: Optional[str] = None, user: dict = Depends(get_current_user)):
-    query = "SELECT * FROM bet_picks WHERE user_id=? AND result IS NOT NULL" + _KALSHI_ONLY
+    """Straight bets only; each parlay counts once, in its own record."""
+    query = "SELECT * FROM bet_picks WHERE user_id=? AND result IS NOT NULL AND parlay IS NULL" + _KALSHI_ONLY
     params: list = [user["id"], _KALSHI_NOTE]
     if player_id:
         query += " AND player_id=?"
         params.append(player_id)
     with get_conn() as conn:
         rows = fetchall(conn, query, params)
+        results = list(_parlay_results(conn, user["id"]).values())
+    parlays = {"wins": results.count("WIN"), "losses": results.count("LOSS"), "voids": results.count("VOID")}
 
     if not rows:
         return {"total": 0, "wins": 0, "losses": 0, "voids": 0, "win_rate": None,
-                "by_prop": {}, "by_grade": {}, "by_line_type": {}, "by_prop_pick": {}}
+                "by_prop": {}, "by_grade": {}, "by_line_type": {}, "by_prop_pick": {}, "parlays": parlays}
 
     wins   = sum(1 for r in rows if r["result"] == "WIN")
     losses = sum(1 for r in rows if r["result"] == "LOSS")
@@ -140,6 +172,7 @@ def pick_stats(player_id: Optional[str] = None, user: dict = Depends(get_current
         "by_grade":     breakdown("grade"),
         "by_line_type": breakdown("line_type"),
         "by_prop_pick": breakdown_prop_direction(),
+        "parlays":      parlays,
     }
 
 
@@ -171,11 +204,11 @@ def analyze_game_picks(req: AnalyzeGameRequest, user: dict = Depends(require_pre
     with get_conn() as conn:
         if req.game_date:
             rows = fetchall(conn,
-                "SELECT * FROM bet_picks WHERE user_id=? AND game_label LIKE ? AND game_date=? ORDER BY created_at ASC",
+                "SELECT * FROM bet_picks WHERE user_id=? AND game_label LIKE ? AND game_date=? AND parlay IS NULL ORDER BY created_at ASC",
                 (user["id"], f"%{req.game_label}%", req.game_date))
         else:
             rows = fetchall(conn,
-                "SELECT * FROM bet_picks WHERE user_id=? AND game_label LIKE ? ORDER BY created_at ASC",
+                "SELECT * FROM bet_picks WHERE user_id=? AND game_label LIKE ? AND parlay IS NULL ORDER BY created_at ASC",
                 (user["id"], f"%{req.game_label}%"))
 
     if not rows:
