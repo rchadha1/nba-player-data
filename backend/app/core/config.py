@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     balldontlie_api_key: str = ""
     cors_origins: List[str] = ["http://localhost:5173", "http://localhost:8081", "https://nbapd.vercel.app", "https://nba-player-data.vercel.app"]
     anthropic_api_key: str = ""
-    auto_settle_emails: str = ""           # accounts whose Kalshi bets settle automatically, comma-separated; empty = off
+    auto_settle_emails: str = ""           # accounts whose Kalshi bets settle automatically, comma-separated; * = everyone; empty = off
 
     class Config:
         env_file = ".env"

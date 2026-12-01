@@ -6,15 +6,18 @@ WIN / LOSS / VOID comes from Kalshi's own settlement of the exact contract in th
 box_scores: Kalshi can settle an over mid-game, as soon as the number is reached, so its value
 isn't always the final one. Waiting for the box score also means waiting for the final buzzer.
 
-Only runs for accounts in AUTO_SETTLE_EMAILS, and never touches a bet that already has a result.
+Only runs for accounts in AUTO_SETTLE_EMAILS ("*" = every account), and never touches a bet
+that already has a result.
 
-Preview without saving anything:
+Preview without saving anything ('*' for every account):
     cd backend && .venv/bin/python -m app.services.pick_settle_service you@example.com
 """
+import re
 import sys
 import threading
 import time
 from datetime import date, datetime, timedelta
+from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
 import requests
@@ -22,16 +25,24 @@ import requests
 from app.core.config import settings
 from app.db import get_conn, execute, fetchall
 from app.services.box_score_service import sync_box_scores
-from app.services.nba_service import _KALSHI_BASE, _normalize_name
+from app.services.nba_service import _KALSHI_BASE, _KALSHI_SERIES, _normalize_name
 
 _STAT_COL = {"PTS": "pts", "REB": "reb", "AST": "ast", "3PT": "fg3m", "STL": "stl", "BLK": "blk", "FTM": "ftm"}
 _TICKERS_PER_REQUEST = 50
 
 
-def _contract(pick: dict) -> tuple[str, str]:
-    """(ticker, "yes"/"no") from the bet's saved Kalshi order link; blanks if it has none."""
-    q = parse_qs(urlparse(pick["kalshi_url"]).query)
-    return q.get("op_market_ticker", [""])[0], q.get("op_order_side", [""])[0]
+def _contract(pick: dict) -> Optional[tuple[str, str]]:
+    """(ticker, "yes"/"no") from the bet's saved Kalshi order link. None if the link or date is
+    bad, or the link is for another stat: one bad bet must not stop everyone else's settling."""
+    try:
+        q = parse_qs(urlparse(pick["kalshi_url"]).query)
+        date.fromisoformat(pick["game_date"])
+    except ValueError:
+        return None
+    ticker = q.get("op_market_ticker", [""])[0]
+    if not re.fullmatch(r"[A-Z0-9-]+", ticker) or _KALSHI_SERIES.get(ticker.split("-")[0]) != pick["prop"]:
+        return None
+    return ticker, q.get("op_order_side", [""])[0]
 
 
 def _settled_markets(tickers: list[str]) -> dict[str, dict]:
@@ -58,21 +69,23 @@ def _box_scores(dates: set[str]) -> dict[tuple[str, str], dict]:
 
 
 def settle_pending_picks(emails: list[str], dry_run: bool = False) -> list[tuple]:
-    """Settle these accounts' pending bets. Returns [(pick, result, actual value or None)]."""
+    """Settle these accounts' pending bets (["*"] = every account). Returns [(pick, result, actual value or None)]."""
     if not emails:
         return []
+    everyone = "*" in emails
+    accounts = "" if everyone else f"LOWER(p.email) IN ({','.join('?' * len(emails))}) AND"
     # US Eastern date: servers run on UTC, where tonight's games are already "tomorrow"
     today_et = (datetime.utcnow() - timedelta(hours=5)).date()
     with get_conn() as conn:
         pending = fetchall(conn, f"""
             SELECT b.* FROM bet_picks b JOIN profiles p ON p.id = b.user_id
-            WHERE LOWER(p.email) IN ({",".join("?" * len(emails))})
-              AND b.result IS NULL AND b.kalshi_url IS NOT NULL AND b.game_date <= ?
+            WHERE {accounts} b.result IS NULL AND b.kalshi_url IS NOT NULL AND b.game_date <= ?
             ORDER BY b.game_date, b.id
-        """, [*emails, today_et.isoformat()])
+        """, [*([] if everyone else emails), today_et.isoformat()])
 
     contracts = {p["id"]: _contract(p) for p in pending}
-    markets = _settled_markets(sorted({ticker for ticker, _ in contracts.values() if ticker}))
+    pending = [p for p in pending if contracts[p["id"]]]
+    markets = _settled_markets(sorted({contracts[p["id"]][0] for p in pending}))
 
     ready = []
     for p in pending:
