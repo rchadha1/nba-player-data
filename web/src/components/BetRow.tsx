@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { SeasonGame } from "@/api/client";
+import type { SeasonGame, TeammateShots } from "@/api/client";
 import { kalshiPayout, maxWorthItPrice, seasonRecord, TOP_PICK_GAP } from "@/lib/betEvaluator";
 import type { BetEvaluation } from "@/lib/betEvaluator";
 
@@ -15,6 +15,19 @@ const STAT_NAME: Record<string, string> = {
 };
 
 const STAKE = 10;   // payouts are shown for a $10 bet
+
+// The groups from the 2026-11-30 missing-teammates test
+const MISSING_SHOTS = 16;
+const BACK_SHOTS = -8;
+
+function teammateNote(t?: TeammateShots | null): string | null {
+  if (!t) return null;
+  if (t.shots > BACK_SHOTS && t.shots < MISSING_SHOTS) return null;
+  const missing = t.missing.length ? `missing: ${t.missing.join(", ")}` : "";
+  const back = t.back.length ? `available tonight but missed some of those games: ${t.back.join(", ")}` : "";
+  const who = (t.shots > 0 ? [missing, back] : [back, missing]).filter(Boolean).join("; ");
+  return `About ${Math.round(Math.abs(t.shots))} ${t.shots > 0 ? "more" : "fewer"} shots to go around than in this player's average game this season (${who})`;
+}
 
 /** "about 7 in 10" — out of 20 near the ends, where tenths would read "10 in 10" or "0 in 10". */
 function howOften(prob: number): string {
@@ -41,6 +54,7 @@ interface Props {
   subtitle?: string;           // e.g. "Clippers at Mavericks" or a team abbreviation
   onPlayerClick?: () => void;
   seasonGames: SeasonGame[];
+  teammateShots?: TeammateShots | null;
   kalshiUrl?: string;
   added: boolean;
   onAdd: () => void;
@@ -48,7 +62,7 @@ interface Props {
 }
 
 /** One bet in plain language (Top Picks, Best Bets, the player page). */
-export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayerClick, seasonGames, kalshiUrl, added, onAdd, live }: Props) {
+export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayerClick, seasonGames, teammateShots, kalshiUrl, added, onAdd, live }: Props) {
   const [expanded, setExpanded] = useState(false);
   const strike = b.line + 0.5;
   const stat = STAT_NAME[b.prop] ?? b.prop;
@@ -56,6 +70,7 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
   const r = seasonRecord(seasonGames, b);
   const solidUp = !live && (b.grade === "SOLID" || b.grade === "STRONG");
   const backed = r.n > 0 && r.hits / r.n - b.price >= TOP_PICK_GAP;
+  const lineupNote = live ? null : teammateNote(teammateShots);
 
   return (
     <div className="px-4 py-3 flex flex-col gap-1.5">
@@ -109,6 +124,12 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
           {solidUp && r.low && (
             <p className="text-xs text-amber-600 dark:text-amber-400">
               ⚠ Low season record: {r.hits} of {r.n} games vs the model's {Math.round(b.prob * 100)}% — the model may be too optimistic here
+            </p>
+          )}
+          {/* Also a note: no effect on the grade */}
+          {lineupNote && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              ⚠ {lineupNote} — the model and season record may not match tonight's role
             </p>
           )}
         </div>

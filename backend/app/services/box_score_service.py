@@ -16,6 +16,7 @@ from psycopg2.extras import execute_values
 from app.db import get_conn, fetchall, fetchone
 from app.services.nba_service import (
     _get, ESPN_SITE, CURRENT_SEASON, _ESPN_TO_NBA_ABBR, _resolve_nba_team_id, _resolve_espn_id,
+    get_player_team_abbr, get_player_teammates,
 )
 
 _NBA_TO_ESPN_ABBR = {v: k for k, v in _ESPN_TO_NBA_ABBR.items()}
@@ -232,6 +233,63 @@ def get_usage_profiles(player_ids: list[str]) -> dict[str, dict]:
     return {pid: profiles[e] for pid in player_ids if (e := _resolve_espn_id(pid)) in profiles}
 
 
+_lineup_cache: dict = {"ts": 0.0, "players": None}
+
+
+def _lineup_profiles() -> dict[str, dict]:
+    """{espn_id: {name, team, games (set of game ids), fga, mpg}} for this regular season."""
+    if _lineup_cache["players"] is None or time.time() - _lineup_cache["ts"] >= _AGG_CACHE_TTL:
+        with get_conn() as conn:
+            rows = fetchall(conn, """
+                SELECT player_id, MAX(player_name) AS name, (ARRAY_AGG(team_abbr ORDER BY game_date DESC))[1] AS team,
+                       ARRAY_AGG(game_id) AS games, AVG(fga) AS fga, AVG(min) AS mpg
+                FROM box_scores WHERE season = ? AND season_type = 2 AND min > 0
+                GROUP BY player_id
+            """, (CURRENT_SEASON,))
+        _lineup_cache["players"] = {
+            r["player_id"]: {"name": r["name"], "team": r["team"], "games": set(r["games"]),
+                             "fga": float(r["fga"]), "mpg": float(r["mpg"])}
+            for r in rows
+        }
+        _lineup_cache["ts"] = time.time()
+    return _lineup_cache["players"]
+
+
+def get_teammate_shots(player_id: str, out_ids: list[str]) -> Optional[dict]:
+    """
+    How tonight's teammates differ from the ones in the player's games this season:
+    {shots, missing: [names], back: [names]}. Display only: no projection or grade uses it.
+
+    shots = sum over teammates of avg FGA × (share of the player's games they played − 1 if
+    they play tonight). Positive: shots usually taken by teammates who are missing tonight.
+    Negative: teammates are back. Same rules as the 2026-11-30 test: player 10+ games and
+    15+ min; teammates 5+ games, 15+ min, last played for this team. None when it can't tell.
+    """
+    profiles = _lineup_profiles()
+    espn_id = _resolve_espn_id(player_id)
+    me = profiles.get(espn_id)
+    if not me or len(me["games"]) < 10 or me["mpg"] < 15:
+        return None
+    roster = {p["id"] for p in get_player_teammates(espn_id)}
+    # No roster would make everyone look missing; a just-traded player would miss his old team
+    if not roster or get_player_team_abbr(espn_id) != me["team"]:
+        return None
+    playing = roster - {_resolve_espn_id(i) for i in out_ids}
+
+    diffs = []
+    for pid, t in profiles.items():
+        if pid == espn_id or t["team"] != me["team"] or len(t["games"]) < 5 or t["mpg"] < 15:
+            continue
+        share = len(me["games"] & t["games"]) / len(me["games"])
+        diffs.append((t["fga"] * (share - (pid in playing)), t["name"]))
+    diffs.sort()
+    return {
+        "shots":   round(sum(d for d, _ in diffs), 1),
+        "missing": [n for d, n in reversed(diffs) if d >= 1],   # biggest first; under 1 shot isn't worth naming
+        "back":    [n for d, n in diffs if d <= -1],
+    }
+
+
 _last_season_cache: dict = {"avgs": None}  # last season never changes mid-season
 
 
@@ -276,6 +334,7 @@ def start_sync_loop(interval_hours: float = 6) -> None:
                 if added:
                     _usage_cache["profiles"] = None
                     _position_cache["agg"] = None
+                    _lineup_cache["players"] = None
                 print(f"[box_scores] synced {added} new games")
             except Exception as e:
                 print(f"[box_scores] sync failed: {e}")

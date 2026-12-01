@@ -187,6 +187,14 @@ export interface BlowoutRisk {
   message: string;
 }
 
+/** Teammates' usual shots missing tonight vs the player's games this season (negative: more teammates are available).
+ *  back: available tonight, but missed some of those games — they may have returned a while ago. */
+export interface TeammateShots {
+  shots: number;
+  missing: string[];
+  back: string[];
+}
+
 export interface GamePrediction {
   player_id: string;
   player_name?: string;
@@ -213,6 +221,7 @@ export interface GamePrediction {
   defender_matchup: DefenderMatchup;
   position_defense: PositionDefense | null;
   key_absences: { name: string; games: number; start_rate: number; mpg: number; usage: number; games_without: number }[];
+  teammate_shots?: TeammateShots | null;
   combo_std_dev: Record<string, number | null>;
   props: Record<string, PropPrediction>;
   without_teammate_games: { date: string; matchup: string; result: string }[];

@@ -620,6 +620,7 @@ export default function PlayerDetail() {
                                     playerName={playerName ?? ""}
                                     showName={false}
                                     seasonGames={ppSeasonGames}
+                                    teammateShots={prediction.teammate_shots}
                                     kalshiUrl={ppUrls[b.prop] && kalshiOrderUrl(ppUrls[b.prop], b)}
                                     added={addedBets.has(betKey(playerName ?? "", b.prop))}
                                     onAdd={() => setSlipBet(b)}

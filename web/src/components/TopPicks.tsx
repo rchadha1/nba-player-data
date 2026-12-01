@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/api/client";
-import type { SeasonGame, TonightEdges } from "@/api/client";
+import type { SeasonGame, TeammateShots, TonightEdges } from "@/api/client";
 import { evaluateBets, kalshiOrderUrl, topPickGap, TOP_PICK_GAP } from "@/lib/betEvaluator";
 import type { BetEvaluation } from "@/lib/betEvaluator";
 import { AddToSlipModal } from "@/components/AddToSlipModal";
@@ -11,7 +11,7 @@ import { useModelChoice } from "@/lib/modelChoice";
 
 type Pick = BetEvaluation & {
   gameId: string; gameLabel: string; playerId: string; playerName: string; opponentName: string; isHome: boolean;
-  kalshiUrl?: string; seasonGames: SeasonGame[]; gap: number;
+  kalshiUrl?: string; seasonGames: SeasonGame[]; teammateShots?: TeammateShots | null; gap: number;
 };
 
 /** Solids across tonight's pregame games that the player's season record also backs. */
@@ -49,6 +49,7 @@ export function TopPicks() {
         ...b, gap, gameId: g.id, gameLabel: `${g.away_short} at ${g.home_short}`, playerId: p.id, playerName: p.name,
         opponentName: isHome ? g.away_name : g.home_name, isHome,
         kalshiUrl: p.urls?.[b.prop] && kalshiOrderUrl(p.urls[b.prop], b), seasonGames: p.season_games ?? [],
+        teammateShots: p.prediction.teammate_shots,
       }];
     });
   })).sort((a, b) => (a.grade === b.grade ? 0 : a.grade === "STRONG" ? -1 : 1) || b.gap - a.gap);
@@ -101,6 +102,7 @@ export function TopPicks() {
                   state: { name: b.playerName, opponentName: b.opponentName, isHome: b.isHome, goToPredict: true },
                 })}
                 seasonGames={b.seasonGames}
+                teammateShots={b.teammateShots}
                 kalshiUrl={b.kalshiUrl}
                 added={added.has(betKey(b.playerName, b.prop))}
                 onAdd={() => setSlipBet(b)}

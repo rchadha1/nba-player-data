@@ -13,7 +13,9 @@ from app.services.nba_service import (
     get_player_foul_trouble, get_player_shot_zones, get_paint_cause_analysis,
     get_player_injury_status, CURRENT_SEASON, get_season_phase,
 )
-from app.services.box_score_service import get_position_defense, get_usage_profiles, get_last_season_averages
+from app.services.box_score_service import (
+    get_position_defense, get_usage_profiles, get_last_season_averages, get_teammate_shots,
+)
 
 PRED_PROPS = ["PTS", "REB", "AST", "STL", "BLK", "3PT", "3PA", "FTM", "2PM", "FTA", "2PA"]
 _COMBOS    = {"PTS+REB+AST": ["PTS", "REB", "AST"], "PTS+REB": ["PTS", "REB"],
@@ -586,6 +588,16 @@ def predict_game_performance(
                     "games_without": sum(1 for g in all_games if g["game_id"] not in tm_ids),
                 })
 
+    # --- Missing/returning teammates' shots (a note on the bet only, no adjustment) ---
+    # Tested 2026-11-30: scaling projections by it helped against a simplified baseline, but
+    # didn't improve odds error on 9 Kalshi nights
+    teammate_shots = None
+    if regular:
+        try:
+            teammate_shots = get_teammate_shots(player_id, without_teammate_ids or [])
+        except Exception as e:
+            print(f"[teammate_shots] lookup failed: {e}")
+
     # --- Minutes redistribution: when teammates are out, estimate expanded role ---
     # Only fires when active player has series data (establishes their baseline minutes)
     # and at least one missing player contributes freed minutes.
@@ -994,6 +1006,7 @@ def predict_game_performance(
         },
         "position_defense": {**pos_def, "factor": round(pos_def_factor, 4)} if pos_def else None,
         "key_absences": key_absences,
+        "teammate_shots": teammate_shots,
         # Spread of each combo's per-game total (not the sum of part spreads, which overstates it)
         "combo_std_dev": {
             combo: _stddev([{combo: sum(_parse_stat(g.get(p, 0)) for p in parts)} for g in all_games[:15]], combo)

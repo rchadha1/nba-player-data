@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { api } from "../api/client";
-import type { GameRoster, GameRosterTeam, GameRosterPlayer, GameEdges, TodayGame, SeasonGame } from "../api/client";
+import type { GameRoster, GameRosterTeam, GameRosterPlayer, GameEdges, TodayGame, SeasonGame, TeammateShots } from "../api/client";
 import { evaluateBets, kalshiOrderUrl } from "../lib/betEvaluator";
 import type { BetEvaluation } from "../lib/betEvaluator";
 import { AddToSlipModal } from "@/components/AddToSlipModal";
@@ -30,11 +30,12 @@ function BestBets({ gameId, onOpenPlayer }: { gameId: string; onOpenPlayer: (id:
   // After tip-off Kalshi prices react to the game and the pregame projection can't, so
   // grades would be meaningless: list every prop ungraded, biggest gap first.
   const live = !!edges && edges.game_state !== "pre";
-  const bets: (BetEvaluation & { playerId: string; playerName: string; teamAbbr: string; kalshiUrl?: string; seasonGames: SeasonGame[] })[] = (edges?.players ?? [])
+  const bets: (BetEvaluation & { playerId: string; playerName: string; teamAbbr: string; kalshiUrl?: string; seasonGames: SeasonGame[]; teammateShots?: TeammateShots | null })[] = (edges?.players ?? [])
     .flatMap((p) => evaluateBets(p.quotes, p.prediction, modelWeight)
       .filter((b) => live || b.grade !== "SKIP")
       .map((b) => ({ ...b, playerId: p.id, playerName: p.name, teamAbbr: p.team_abbr,
-                     kalshiUrl: p.urls?.[b.prop] && kalshiOrderUrl(p.urls[b.prop], b), seasonGames: p.season_games ?? [] })))
+                     kalshiUrl: p.urls?.[b.prop] && kalshiOrderUrl(p.urls[b.prop], b), seasonGames: p.season_games ?? [],
+                     teammateShots: p.prediction.teammate_shots })))
     .sort((a, b) => (live ? 0 : ["STRONG", "SOLID", "LEAN"].indexOf(a.grade) - ["STRONG", "SOLID", "LEAN"].indexOf(b.grade)) || b.edge - a.edge);
 
   return (
@@ -81,6 +82,7 @@ function BestBets({ gameId, onOpenPlayer }: { gameId: string; onOpenPlayer: (id:
                 subtitle={b.teamAbbr}
                 onPlayerClick={() => onOpenPlayer(b.playerId, b.playerName)}
                 seasonGames={b.seasonGames}
+                teammateShots={b.teammateShots}
                 kalshiUrl={b.kalshiUrl}
                 added={addedBets.has(betKey(b.playerName, b.prop))}
                 onAdd={() => setSlipBet(b)}
