@@ -20,13 +20,21 @@ const STAKE = 10;   // payouts are shown for a $10 bet
 const MISSING_SHOTS = 16;
 const BACK_SHOTS = -8;
 
-function teammateNote(t?: TeammateShots | null): string | null {
+function teammateNote(t?: TeammateShots | null): React.ReactNode {
   if (!t) return null;
   if (t.shots > BACK_SHOTS && t.shots < MISSING_SHOTS) return null;
-  const missing = t.missing.length ? `missing: ${t.missing.join(", ")}` : "";
-  const back = t.back.length ? `available tonight but missed some of those games: ${t.back.join(", ")}` : "";
-  const who = (t.shots > 0 ? [missing, back] : [back, missing]).filter(Boolean).join("; ");
-  return `About ${Math.round(Math.abs(t.shots))} ${t.shots > 0 ? "more" : "fewer"} shots to go around than in this player's average game this season (${who})`;
+  const names = (n: string[]) => n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}` : n[0];
+  const missing = t.missing.length ? `${names(t.missing)} ${t.missing.length > 1 ? "are" : "is"} out tonight.` : "";
+  const back = t.back.length ? `${names(t.back)} missed some of his games this season but ${t.back.length > 1 ? "are" : "is"} playing tonight.` : "";
+  const who = (t.shots > 0 ? [missing, back] : [back, missing]).filter(Boolean).join(" ");
+  const shots = Math.round(Math.abs(t.shots));
+  const more = t.shots > 0;
+  return (
+    <>
+      Teammates {more ? "out" : "back"}: {who} He may get <strong className="font-extrabold text-amber-600 dark:text-amber-400">about {shots} {more ? "more" : "fewer"} shots</strong> than
+      usual, so our model and his season numbers may be too {more ? "low" : "high"}.
+    </>
+  );
 }
 
 /** "about 7 in 10" — out of 20 near the ends, where tenths would read "10 in 10" or "0 in 10". */
@@ -128,8 +136,8 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
           )}
           {/* Also a note: no effect on the grade */}
           {lineupNote && (
-            <p className="text-xs text-amber-600 dark:text-amber-400">
-              ⚠ {lineupNote} — the model and season record may not match tonight's role
+            <p className="text-xs text-amber-600/60 dark:text-amber-400/60">
+              ⚠ {lineupNote}
             </p>
           )}
         </div>
