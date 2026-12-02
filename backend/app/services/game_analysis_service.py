@@ -3,12 +3,10 @@ Post-game pick analysis: fetches ESPN PBP + box score for a completed game
 and generates a per-pick breakdown explaining each win/loss.
 """
 import re
-import time
-import requests
 from datetime import datetime, timedelta
 from typing import Optional
 
-from app.services.nba_service import ESPN_SITE, HEADERS, _normalize_name, get_player_game_log, CURRENT_SEASON
+from app.services.nba_service import ESPN_SITE, _get, _normalize_name, get_player_game_log, CURRENT_SEASON
 from app.services.betting_service import _filter_vs, _filter_series
 
 # Common nickname → substring found in ESPN team name
@@ -21,13 +19,6 @@ _LABEL_ALIASES: dict[str, str] = {
     "blazers": "trail blazer",
     "pacers": "pacer",
 }
-
-
-def _get(url: str, params: dict = {}) -> dict:
-    time.sleep(0.3)
-    r = requests.get(url, params=params, headers=HEADERS, timeout=30)
-    r.raise_for_status()
-    return r.json()
 
 
 def _find_espn_game(game_label: str, game_date: str) -> Optional[dict]:

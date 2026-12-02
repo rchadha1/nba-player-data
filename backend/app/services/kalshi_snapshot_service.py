@@ -13,13 +13,13 @@ from psycopg2.extras import execute_values
 
 from app.db import get_conn
 from app.services.nba_service import (
-    _get, ESPN_SITE, _ESPN_TO_NBA_ABBR, _kalshi_markets, _kalshi_event_date,
+    get_scoreboard, _ESPN_TO_NBA_ABBR, _kalshi_markets, _kalshi_event_date,
 )
 
 
 def _tip_times(game_date) -> dict[frozenset, datetime]:
     """{frozenset of NBA-style team codes: tip-off time} from ESPN's scoreboard."""
-    board = _get(f"{ESPN_SITE}/scoreboard", {"dates": game_date.strftime("%Y%m%d")})
+    board = get_scoreboard(game_date.strftime("%Y%m%d"))
     tips = {}
     for ev in board.get("events", []):
         teams = frozenset(

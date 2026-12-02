@@ -73,6 +73,7 @@ export default function PlayerSearch() {
   const [lastQuery, setLastQuery] = useState("");
   const [todayGames, setTodayGames] = useState<TodayGame[]>([]);
   const [gamesLoading, setGamesLoading] = useState(true);
+  const [gamesError, setGamesError] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
 
@@ -80,7 +81,7 @@ export default function PlayerSearch() {
     inputRef.current?.focus();
     api.getTodayGames()
       .then(setTodayGames)
-      .catch(() => {})
+      .catch(() => setGamesError(true))
       .finally(() => setGamesLoading(false));
   }, []);
 
@@ -214,7 +215,9 @@ export default function PlayerSearch() {
         </div>
 
         {!gamesLoading && todayGames.length === 0 && (
-          <p className="text-sm text-muted-foreground text-center py-4">No games scheduled today.</p>
+          <p className="text-sm text-muted-foreground text-center py-4">
+            {gamesError ? "Couldn't load today's games. ESPN may be unavailable; try again in a few minutes." : "No games scheduled today."}
+          </p>
         )}
 
         {todayGames.length > 0 && (

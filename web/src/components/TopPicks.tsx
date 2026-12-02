@@ -36,7 +36,9 @@ export function TopPicks() {
     setError("");
     api.getTonightEdges()
       .then((d) => { setData(d); setNow(Date.now()); })
-      .catch(() => setError("Failed to load top picks."))
+      .catch((e) => setError(e instanceof Error && e.message.startsWith("API error 503")
+        ? "ESPN is unavailable right now, so top picks can't load. Try again in a few minutes."
+        : "Failed to load top picks."))
       .finally(() => setLoading(false));
   }
 

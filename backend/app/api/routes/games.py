@@ -12,7 +12,7 @@ from app.services import nba_service
 from app.services.pick_log_service import record_picks
 from app.services.nba_service import (
     get_play_by_play, get_today_games, get_game_roster, get_playoff_games, get_kalshi_quotes, kalshi_lines_from_quotes,
-    get_kalshi_urls, _get, ESPN_SITE,
+    get_kalshi_urls, get_scoreboard, _get, ESPN_SITE,
 )
 
 router = APIRouter()
@@ -58,7 +58,9 @@ def game_edges(game_id: str, _: dict = Depends(get_current_user)):
     pregame model can't see.
     """
     t0 = time.time()
-    state = _get(f"{ESPN_SITE}/summary", {"event": game_id})["header"]["competitions"][0]["status"]["type"]["state"]
+    # Today's games come from the shared scoreboard; only other days need the game's own summary
+    state = next((g["status_state"] for g in get_today_games() if g["id"] == game_id), None) \
+        or _get(f"{ESPN_SITE}/summary", {"event": game_id})["header"]["competitions"][0]["status"]["type"]["state"]
     result, cached = _cached_edges(game_id)
     if result is None:
         return {"status": "unavailable", "players": [], "failed": [], "game_state": state}
@@ -157,7 +159,7 @@ def start_edges_warm_loop() -> None:
             try:
                 # US Eastern date: servers run on UTC, where tonight's games are already "tomorrow"
                 today_et = (datetime.now(timezone.utc) - timedelta(hours=5)).date()
-                board = _get(f"{ESPN_SITE}/scoreboard", {"dates": today_et.strftime("%Y%m%d")})
+                board = get_scoreboard(today_et.strftime("%Y%m%d"))
                 pre = [ev for ev in board.get("events", []) if ev["status"]["type"]["state"] == "pre"]
                 t0, logged = time.time(), 0
                 for ev in pre:

@@ -68,7 +68,7 @@ def get_season_phase() -> str:
     if now - _phase_cache["ts"] < 3600:
         return _phase_cache["phase"]
     try:
-        data = _get(f"{ESPN_SITE}/scoreboard")
+        data = get_scoreboard()
         season_type = data["leagues"][0]["season"]["type"]["type"]
         _phase_cache["phase"] = "playoffs" if season_type == 3 else "regular"
     except Exception as e:
@@ -84,11 +84,49 @@ _NBA_TEAM_ABBRS = {
 }
 
 
+class EspnUnavailable(Exception):
+    """ESPN refused a request (403/429), so every ESPN request is paused instead of retried."""
+
+
+_ESPN_PAUSE_S = 900  # 15 minutes — after a 403/429, send ESPN nothing until this passes
+_espn_paused_until = 0.0
+
+
 def _get(url: str, params: dict = {}) -> dict:
+    global _espn_paused_until
+    espn = "espn.com" in url
+    if espn and time.time() < _espn_paused_until:
+        raise EspnUnavailable("ESPN requests are paused after ESPN refused one")
     time.sleep(0.3)
     r = requests.get(url, params=params, headers=HEADERS, timeout=30)
+    if espn and r.status_code in (403, 429):
+        _espn_paused_until = time.time() + _ESPN_PAUSE_S
+        print(f"[espn] {r.status_code} from ESPN; pausing all ESPN requests for {_ESPN_PAUSE_S // 60} minutes")
+        raise EspnUnavailable(f"ESPN returned {r.status_code}")
     r.raise_for_status()
     return r.json()
+
+
+_SCOREBOARD_TTL = 60          # every feature shares one copy of each day's scoreboard for this long
+_SCOREBOARD_STALE_MAX = 1200  # if ESPN fails, keep serving the last good copy up to 20 minutes old
+_scoreboard_cache: dict[str, tuple[float, dict]] = {}   # "YYYYMMDD" ("" = ESPN's current day) → (time, data)
+_scoreboard_lock = threading.Lock()
+
+
+def get_scoreboard(dates: str = "") -> dict:
+    """ESPN's scoreboard for a YYYYMMDD day ("" = ESPN's current day), shared app-wide for 60 seconds."""
+    with _scoreboard_lock:   # one fetch at a time, so simultaneous callers share it
+        hit = _scoreboard_cache.get(dates)
+        if hit and time.time() - hit[0] < _SCOREBOARD_TTL:
+            return hit[1]
+        try:
+            data = _get(f"{ESPN_SITE}/scoreboard", {"dates": dates} if dates else {})
+        except Exception:
+            if hit and time.time() - hit[0] < _SCOREBOARD_STALE_MAX:
+                return hit[1]
+            raise
+        _scoreboard_cache[dates] = (time.time(), data)
+        return data
 
 
 # ---------------------------------------------------------------------------
@@ -229,7 +267,13 @@ def _get_injuries() -> dict:
     """ESPN's league-wide injury report, cached. Raises if ESPN fails and nothing is cached."""
     now = time.time()
     if _injuries_cache["data"] is None or now - _injuries_cache["ts"] >= _INJURIES_CACHE_TTL:
-        _injuries_cache["data"] = _get(f"{ESPN_SITE}/injuries")
+        try:
+            _injuries_cache["data"] = _get(f"{ESPN_SITE}/injuries")
+        except Exception:
+            # Keep the last report rather than treating every player as healthy
+            if _injuries_cache["data"] is None:
+                raise
+            return _injuries_cache["data"]
         _injuries_cache["ts"] = now
     return _injuries_cache["data"]
 
@@ -345,7 +389,7 @@ def _parse_stat(value) -> float:
 # ---------------------------------------------------------------------------
 
 _espn_gamelog_cache: dict[str, tuple[float, dict]] = {}
-_GAMELOG_CACHE_TTL = 300  # 5 minutes — game logs don't change mid-session
+_GAMELOG_CACHE_TTL = 3 * 3600  # 3 hours — a log only changes after the player's game ends; past seasons never expire
 
 
 def _resolve_espn_id(athlete_id: str) -> str:
@@ -362,9 +406,14 @@ def _get_espn_gamelog(athlete_id: str, season: str) -> dict:
     cache_key = f"{athlete_id}:{season}"
     now = time.time()
     cached = _espn_gamelog_cache.get(cache_key)
-    if cached and now - cached[0] < _GAMELOG_CACHE_TTL:
+    if cached and (season != CURRENT_SEASON or now - cached[0] < _GAMELOG_CACHE_TTL):
         return cached[1]
-    data = _get(f"{ESPN_WEB}/athletes/{athlete_id}/gamelog", {"season": season})
+    try:
+        data = _get(f"{ESPN_WEB}/athletes/{athlete_id}/gamelog", {"season": season})
+    except Exception:
+        if cached:
+            return cached[1]   # ESPN failed: the last copy beats no prediction
+        raise
     _espn_gamelog_cache[cache_key] = (now, data)
     return data
 
@@ -1213,12 +1262,12 @@ def get_today_games() -> list[dict]:
     games until sometime the next morning; once they're all final, show the next day's
     (unless it has no games, e.g. Thanksgiving). Uses ESPN's own day, not the server clock,
     so the server's time zone doesn't matter."""
-    data = _get(f"{ESPN_SITE}/scoreboard")
+    data = get_scoreboard()
     events = data.get("events", [])
     espn_day = data.get("day", {}).get("date")
     if espn_day and events and all(e.get("status", {}).get("type", {}).get("state") == "post" for e in events):
         next_day = datetime.strptime(espn_day, "%Y-%m-%d").date() + timedelta(days=1)
-        nxt = _get(f"{ESPN_SITE}/scoreboard", {"dates": next_day.strftime("%Y%m%d")})
+        nxt = get_scoreboard(next_day.strftime("%Y%m%d"))
         if nxt.get("events"):
             data = nxt
     games = []
@@ -1268,12 +1317,25 @@ def get_today_games() -> list[dict]:
 # Game roster — players from both teams for a given game
 # ---------------------------------------------------------------------------
 
+_ROSTER_SUMMARY_TTL = 6 * 3600   # the teams in a game never change; > the 15-minute warm cycle
+_roster_summary_cache: dict[str, tuple[float, dict]] = {}
+
+
+def _roster_summary(game_id: str) -> dict:
+    hit = _roster_summary_cache.get(game_id)
+    if hit and time.time() - hit[0] < _ROSTER_SUMMARY_TTL:
+        return hit[1]
+    data = _get(f"{ESPN_SITE}/summary", {"event": game_id})
+    _roster_summary_cache[game_id] = (time.time(), data)
+    return data
+
+
 def get_game_roster(game_id: str) -> dict:
     """Returns players for both teams in a game, with injury status where available."""
     _build_espn_id_cache()
 
-    # Fetch game summary to identify the two teams
-    data = _get(f"{ESPN_SITE}/summary", {"event": game_id})
+    # Game summary, only to identify the two teams (which never change), so it's kept for hours
+    data = _roster_summary(game_id)
     boxscore = data.get("boxscore", {})
     teams_data = boxscore.get("teams", [])
 
@@ -1637,7 +1699,7 @@ def get_kalshi_game_state(player_name: str) -> Optional[str]:
         return None
     code = event.split("-")[1][7:]  # "KXNBAPTS-26NOV18MILMIA" -> "MILMIA"
     teams = {code[:3], code[3:]}
-    board = _get(f"{ESPN_SITE}/scoreboard", {"dates": _kalshi_event_date(event).strftime("%Y%m%d")})
+    board = get_scoreboard(_kalshi_event_date(event).strftime("%Y%m%d"))
     for ev in board.get("events", []):
         comp = ev["competitions"][0]
         abbrs = {_ESPN_TO_NBA_ABBR.get(c["team"]["abbreviation"], c["team"]["abbreviation"]) for c in comp["competitors"]}

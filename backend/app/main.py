@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.api.routes import players, games, events, bets, teams, predictions, picks
-from app.services.nba_service import _build_espn_id_cache
+from app.services.nba_service import _build_espn_id_cache, EspnUnavailable
 from app.services.box_score_service import start_sync_loop
 from app.services.kalshi_snapshot_service import start_snapshot_loop
 from app.services.pick_settle_service import start_settle_loop
@@ -13,6 +13,12 @@ from app.api.routes.games import start_edges_warm_loop
 from app.db import init_db
 
 app = FastAPI(title="NBA Betting Analytics API", version="0.1.0", redirect_slashes=False)
+
+
+@app.exception_handler(EspnUnavailable)
+async def espn_unavailable_handler(request: Request, exc: EspnUnavailable):
+    # A specific handler runs inside CORSMiddleware, so the browser sees this message, not a CORS error
+    return JSONResponse(status_code=503, content={"detail": "ESPN is unavailable right now. Try again in a few minutes."})
 
 
 @app.exception_handler(Exception)
