@@ -124,6 +124,8 @@ CREATE TABLE IF NOT EXISTS public.box_scores (
   PRIMARY KEY (game_id, player_id)
 );
 
+ALTER TABLE public.box_scores ADD COLUMN IF NOT EXISTS is_home BOOLEAN;   -- player's team was home
+ALTER TABLE public.box_scores ADD COLUMN IF NOT EXISTS won BOOLEAN;       -- player's team won
 ALTER TABLE public.box_scores ENABLE ROW LEVEL SECURITY;
 
 

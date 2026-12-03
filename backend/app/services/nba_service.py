@@ -418,13 +418,64 @@ def _get_espn_gamelog(athlete_id: str, season: str) -> dict:
     return data
 
 
+def _team_name(espn_abbr: str) -> str:
+    """ESPN's display name for a team ('LA Clippers' is the one that differs from nba_api)."""
+    if espn_abbr == "LAC":
+        return "LA Clippers"
+    t = nba_teams.find_team_by_abbreviation(_ESPN_TO_NBA_ABBR.get(espn_abbr, espn_abbr))
+    return t["full_name"] if t else espn_abbr
+
+
+def _box_score_game_log(espn_id: str, season: str) -> list[dict]:
+    """The player's games from the box_scores table, newest first, shaped like ESPN's game log.
+    Each box score is downloaded from ESPN once, so this replaces a game log request per player."""
+    from app.db import get_conn, fetchall
+    with get_conn() as conn:
+        rows = fetchall(conn, """
+            SELECT game_id, game_date, season_type, opp_abbr, is_home, won,
+                   min, pts, reb, ast, fg3m, fg3a, stl, blk, fgm, fga, ftm, fta, tov, pf
+            FROM box_scores WHERE player_id = ? AND season = ? AND min > 0
+            ORDER BY game_date DESC
+        """, (espn_id, season))
+    years = f"{int(season) - 1}-{season[2:]}"
+    n = lambda v: str(int(round(v or 0)))
+    pct = lambda m, a: f"{m / a * 100:.1f}" if a else "0.0"
+    games = []
+    for r in rows:
+        # is_home/won are empty only for rows saved before those columns existed
+        side = {True: ("home", "vs"), False: ("away", "@")}.get(r["is_home"], ("", ""))
+        games.append({
+            "game_id":       r["game_id"],
+            "date":          f"{r['game_date']}T00:00:00.000+00:00",
+            "matchup":       f"{side[1]} {r['opp_abbr']}".strip(),
+            "home_away":     side[0],
+            "result":        {True: "W", False: "L"}.get(r["won"], ""),
+            "opponent_abbr": r["opp_abbr"],
+            "opponent_name": _team_name(r["opp_abbr"]),
+            "is_all_star":   False,
+            "season_type":   f"{years} {'Postseason' if r['season_type'] == 3 else 'Regular Season'}",
+            "MIN": n(r["min"]),
+            "FG":  f"{n(r['fgm'])}-{n(r['fga'])}",  "FG%": pct(r["fgm"], r["fga"]),
+            "3PT": f"{n(r['fg3m'])}-{n(r['fg3a'])}", "3P%": pct(r["fg3m"], r["fg3a"]),
+            "FT":  f"{n(r['ftm'])}-{n(r['fta'])}",  "FT%": pct(r["ftm"], r["fta"]),
+            "REB": n(r["reb"]), "AST": n(r["ast"]), "BLK": n(r["blk"]), "STL": n(r["stl"]),
+            "PF":  n(r["pf"]),  "TO":  n(r["tov"]), "PTS": n(r["pts"]),
+            "FGA": float(r["fga"]), "3PA": float(r["fg3a"]), "FTA": float(r["fta"]), "FTM": float(r["ftm"]),
+            "2PM": float(r["fgm"] - r["fg3m"]), "2PA": float(r["fga"] - r["fg3a"]),
+        })
+    return games
+
+
 def get_player_game_log(athlete_id: str, season: str = CURRENT_SEASON) -> list[dict]:
     """
     Returns per-game stats for a player.
     athlete_id can be an NBA player ID — we resolve to ESPN ID automatically.
     Season format: '2025' = 2024-25 season, '2024' = 2023-24, etc.
+    This season comes from the box_scores table; past seasons from ESPN (cached forever).
     """
     athlete_id = _resolve_espn_id(athlete_id)
+    if season == CURRENT_SEASON:
+        return _box_score_game_log(athlete_id, season)
     data = _get_espn_gamelog(athlete_id, season)
 
     labels = data.get("labels", [])       # ['MIN', 'FG', 'FG%', '3PT', ...]
@@ -488,6 +539,21 @@ def get_player_game_log(athlete_id: str, season: str = CURRENT_SEASON) -> list[d
 def get_player_season_averages(athlete_id: str, season: str = CURRENT_SEASON) -> dict:
     """Returns ESPN's official season averages for a player (matches what ESPN displays)."""
     athlete_id = _resolve_espn_id(athlete_id)
+    if season == CURRENT_SEASON:
+        log = _box_score_game_log(athlete_id, season)
+        # Like ESPN: averages for the newest season type (the playoffs once they start)
+        games = [g for g in log if g["season_type"] == log[0]["season_type"]] if log else []
+        if not games:
+            return {}
+        avg = lambda k: round(sum(_parse_stat(g[k]) for g in games) / len(games), 1)
+        tot = lambda k: sum(g[k] for g in games)
+        result = {k: avg(k) for k in ("MIN", "FG", "3PT", "FT", "REB", "AST", "BLK", "STL", "PF", "TO", "PTS")}
+        for src, att, key in (("FG", "FGA", "FG%"), ("3PT", "3PA", "3P%"), ("FT", "FTA", "FT%")):
+            made = sum(_parse_stat(g[src]) for g in games)
+            result[key] = round(made / tot(att) * 100, 1) if tot(att) else 0.0
+            result[att] = round(tot(att) / len(games), 1)
+        result["3PT%"] = result["3P%"]
+        return result
     data = _get_espn_gamelog(athlete_id, season)
     labels = data.get("labels", [])
     events = data.get("events", {})

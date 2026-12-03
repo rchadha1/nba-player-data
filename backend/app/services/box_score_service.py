@@ -42,6 +42,8 @@ def _parse_summary(game_id: str, game_date: date, season: str, season_type: int)
     data = _get(f"{ESPN_SITE}/summary", {"event": game_id})
     teams = data["boxscore"]["players"]
     abbrs = [t["team"]["abbreviation"] for t in teams]
+    sides = {c["team"]["abbreviation"]: (c["homeAway"] == "home", bool(c.get("winner")))
+             for c in data["header"]["competitions"][0]["competitors"]}
     rows = []
     for i, team in enumerate(teams):
         stats = team["statistics"][0]
@@ -66,7 +68,7 @@ def _parse_summary(game_id: str, game_date: date, season: str, season_type: int)
             rows.append((
                 game_id, game_date, season, season_type, abbrs[i], abbrs[1 - i],
                 ath["id"], ath["displayName"], (ath.get("position") or {}).get("abbreviation"),
-                bool(a.get("starter")), *[vals[c] for c in _STAT_COLS],
+                bool(a.get("starter")), *[vals[c] for c in _STAT_COLS], *sides[abbrs[i]],
             ))
     return rows
 
@@ -98,7 +100,7 @@ def sync_box_scores(until: Optional[date] = None, season: str = CURRENT_SEASON) 
                 with get_conn() as conn:
                     execute_values(conn.cursor(), f"""
                         INSERT INTO box_scores (game_id, game_date, season, season_type, team_abbr, opp_abbr,
-                            player_id, player_name, position, starter, {", ".join(_STAT_COLS)})
+                            player_id, player_name, position, starter, {", ".join(_STAT_COLS)}, is_home, won)
                         VALUES %s
                         ON CONFLICT (game_id, player_id) DO NOTHING
                     """, rows)
