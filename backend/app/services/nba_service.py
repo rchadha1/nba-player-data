@@ -46,7 +46,7 @@ NBAStatsHTTP.headers = {
     ),
 }
 
-ESPN_SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
+ESPN_SITE = "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba"
 ESPN_WEB  = "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba"
 
 
