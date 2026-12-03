@@ -140,6 +140,16 @@ def search_player(name: str) -> list[dict]:
     _build_espn_id_cache()
     name_lower = name.lower()
 
+    if not _espn_id_cache:
+        # ESPN rosters couldn't load: search players who have played this season instead
+        from app.db import get_conn, fetchall
+        with get_conn() as conn:
+            rows = fetchall(conn, """
+                SELECT player_id, MAX(player_name) AS player_name FROM box_scores
+                WHERE season = ? AND LOWER(player_name) LIKE ? GROUP BY player_id ORDER BY 2
+            """, (CURRENT_SEASON, f"%{name_lower}%"))
+        return [{"id": r["player_id"], "full_name": r["player_name"]} for r in rows]
+
     # nba_api search, filtered to players currently on an ESPN roster
     results = {
         p["full_name"].lower(): {"id": str(p["id"]), "full_name": p["full_name"]}
