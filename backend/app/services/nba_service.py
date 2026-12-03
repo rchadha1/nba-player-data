@@ -88,7 +88,7 @@ class EspnUnavailable(Exception):
     """ESPN refused a request (403/429), so every ESPN request is paused instead of retried."""
 
 
-_ESPN_PAUSE_S = 900  # 15 minutes — after a 403/429, send ESPN nothing until this passes
+_ESPN_PAUSE_S = 7200  # 2 hours — after a 403/429, send ESPN nothing until this passes; retrying sooner may prolong a block
 _espn_paused_until = 0.0
 
 

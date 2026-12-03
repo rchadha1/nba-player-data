@@ -18,7 +18,7 @@ app = FastAPI(title="NBA Betting Analytics API", version="0.1.0", redirect_slash
 @app.exception_handler(EspnUnavailable)
 async def espn_unavailable_handler(request: Request, exc: EspnUnavailable):
     # A specific handler runs inside CORSMiddleware, so the browser sees this message, not a CORS error
-    return JSONResponse(status_code=503, content={"detail": "ESPN is unavailable right now. Try again in a few minutes."})
+    return JSONResponse(status_code=503, content={"detail": "ESPN is unavailable right now. Try again later."})
 
 
 @app.exception_handler(Exception)

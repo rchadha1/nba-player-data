@@ -216,7 +216,7 @@ export default function PlayerSearch() {
 
         {!gamesLoading && todayGames.length === 0 && (
           <p className="text-sm text-muted-foreground text-center py-4">
-            {gamesError ? "Couldn't load today's games. ESPN may be unavailable; try again in a few minutes." : "No games scheduled today."}
+            {gamesError ? "Couldn't load today's games. ESPN may be unavailable; try again later." : "No games scheduled today."}
           </p>
         )}
 
