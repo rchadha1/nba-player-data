@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from app.db import get_conn, execute, fetchone, fetchall, lastrowid
 from app.core.auth import get_current_user, require_premium
-from app.services.game_analysis_service import analyze_game
+# from app.services.game_analysis_service import analyze_game  # "Analyze game" hidden, see below
 
 router = APIRouter()
 
@@ -194,31 +194,33 @@ def update_pick(pick_id: int, req: UpdatePickRequest, user: dict = Depends(get_c
         return fetchone(conn, "SELECT * FROM bet_picks WHERE id=?", (pick_id,))
 
 
-class AnalyzeGameRequest(BaseModel):
-    game_label: str
-    game_date: Optional[str] = None
-
-
-@router.post("/analyze-game")
-def analyze_game_picks(req: AnalyzeGameRequest, user: dict = Depends(require_premium)):
-    with get_conn() as conn:
-        if req.game_date:
-            rows = fetchall(conn,
-                "SELECT * FROM bet_picks WHERE user_id=? AND game_label LIKE ? AND game_date=? AND parlay IS NULL ORDER BY created_at ASC",
-                (user["id"], f"%{req.game_label}%", req.game_date))
-        else:
-            rows = fetchall(conn,
-                "SELECT * FROM bet_picks WHERE user_id=? AND game_label LIKE ? AND parlay IS NULL ORDER BY created_at ASC",
-                (user["id"], f"%{req.game_label}%"))
-
-    if not rows:
-        raise HTTPException(status_code=404, detail=f"No picks found for game '{req.game_label}'")
-
-    game_date = req.game_date or (rows[0].get("game_date") or "")
-    result = analyze_game(req.game_label, game_date, rows)
-    if result.get("error") and not result.get("report"):
-        raise HTTPException(status_code=404, detail=result["error"])
-    return result
+# "Analyze game" is hidden for now (each run made 2-4 uncached ESPN requests).
+# To bring it back, uncomment this and the import above, and set ANALYZE_ENABLED in web/src/pages/Bets.tsx.
+# class AnalyzeGameRequest(BaseModel):
+#     game_label: str
+#     game_date: Optional[str] = None
+#
+#
+# @router.post("/analyze-game")
+# def analyze_game_picks(req: AnalyzeGameRequest, user: dict = Depends(require_premium)):
+#     with get_conn() as conn:
+#         if req.game_date:
+#             rows = fetchall(conn,
+#                 "SELECT * FROM bet_picks WHERE user_id=? AND game_label LIKE ? AND game_date=? AND parlay IS NULL ORDER BY created_at ASC",
+#                 (user["id"], f"%{req.game_label}%", req.game_date))
+#         else:
+#             rows = fetchall(conn,
+#                 "SELECT * FROM bet_picks WHERE user_id=? AND game_label LIKE ? AND parlay IS NULL ORDER BY created_at ASC",
+#                 (user["id"], f"%{req.game_label}%"))
+#
+#     if not rows:
+#         raise HTTPException(status_code=404, detail=f"No picks found for game '{req.game_label}'")
+#
+#     game_date = req.game_date or (rows[0].get("game_date") or "")
+#     result = analyze_game(req.game_label, game_date, rows)
+#     if result.get("error") and not result.get("report"):
+#         raise HTTPException(status_code=404, detail=result["error"])
+#     return result
 
 
 @router.delete("/{pick_id}")

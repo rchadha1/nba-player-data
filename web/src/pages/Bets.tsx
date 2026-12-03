@@ -80,6 +80,10 @@ function MdReport({ text }: { text: string }) {
 }
 
 // ---------------------------------------------------------------------------
+// "Analyze game" is hidden for now; set to true to bring the button back (also uncomment
+// the /analyze-game route in backend/app/api/routes/picks.py)
+const ANALYZE_ENABLED = false;
+
 // Analysis modal
 // ---------------------------------------------------------------------------
 function AnalysisModal({ gameLabel, gameDate, onClose }: {
@@ -559,7 +563,7 @@ function PickTable({ picks, onEdit, onDelete, onAnalyze }: {
                   </span>
                 )}
                 {!parlay && nSettled > 0 && <span className="text-xs text-muted-foreground">{wins}W / {losses}L</span>}
-                {!parlay && nSettled > 0 && isPremium && (
+                {ANALYZE_ENABLED && !parlay && nSettled > 0 && isPremium && (
                   <button
                     onClick={() => onAnalyze(gameLabel, gameDate)}
                     className="text-[10px] font-semibold px-2 py-0.5 rounded border border-primary/40 text-primary hover:bg-primary hover:text-primary-foreground transition-colors"

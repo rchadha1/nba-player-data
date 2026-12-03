@@ -283,7 +283,7 @@ export default function GameRosterPage() {
               ) : game.status_state === "in" ? (
                 <>
                   <div className="text-[10px] font-semibold bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400 px-2 py-0.5 rounded-full uppercase tracking-wide">Live</div>
-                  <div className="text-xs text-muted-foreground">{`Q${game.status_period} ${game.status_detail}`}</div>
+                  <div className="text-xs text-muted-foreground">{game.status_period ? `Q${game.status_period} ${game.status_detail}` : "Started"}</div>
                 </>
               ) : (
                 <div className="text-xs text-muted-foreground font-medium">Final</div>

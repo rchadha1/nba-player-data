@@ -21,7 +21,7 @@ function GameCard({ game, onClick }: { game: TodayGame; onClick: () => void }) {
         {isLive && (
           <span className="text-[10px] font-bold bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400 px-2 py-0.5 rounded-full uppercase tracking-wide flex items-center gap-1">
             <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse inline-block" />
-            Live · Q{game.status_period} {game.status_detail}
+            Live · {game.status_period ? `Q${game.status_period} ${game.status_detail}` : "Started"}
           </span>
         )}
         {isFinal && (

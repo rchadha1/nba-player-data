@@ -15,7 +15,7 @@ from psycopg2.extras import execute_values
 
 from app.db import get_conn, fetchall, fetchone
 from app.services.nba_service import (
-    _get, ESPN_SITE, CURRENT_SEASON, _ESPN_TO_NBA_ABBR, _resolve_nba_team_id, _resolve_espn_id,
+    _get, get_scoreboard, ESPN_SITE, CURRENT_SEASON, _ESPN_TO_NBA_ABBR, _resolve_nba_team_id, _resolve_espn_id,
     get_player_team_abbr, get_player_teammates,
 )
 
@@ -85,7 +85,7 @@ def sync_box_scores(until: Optional[date] = None, season: str = CURRENT_SEASON) 
     added = 0
     day = start
     while day <= until:
-        board = _get(f"{ESPN_SITE}/scoreboard", {"dates": day.strftime("%Y%m%d")})
+        board = get_scoreboard(day.strftime("%Y%m%d"))
         for ev in board.get("events", []):
             season_type = ev.get("season", {}).get("type")
             if ev["id"] in stored or season_type not in (2, 3) or not ev["status"]["type"]["completed"]:

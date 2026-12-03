@@ -129,6 +129,17 @@ ALTER TABLE public.box_scores ADD COLUMN IF NOT EXISTS won BOOLEAN;       -- pla
 ALTER TABLE public.box_scores ENABLE ROW LEVEL SECURITY;
 
 
+-- ─── ESPN cache ──────────────────────────────────────────────────────────────
+-- Slow-changing ESPN data (team list, team rosters) kept across restarts so a deploy
+-- doesn't re-download it. Backend only; RLS with no policies keeps it off the REST API.
+CREATE TABLE IF NOT EXISTS public.espn_cache (
+  key        TEXT             PRIMARY KEY,   -- 'teams' or 'roster:<ESPN team id>'
+  fetched_at DOUBLE PRECISION NOT NULL,      -- unix seconds
+  data       TEXT             NOT NULL       -- JSON
+);
+ALTER TABLE public.espn_cache ENABLE ROW LEVEL SECURITY;
+
+
 -- ─── Kalshi Quotes ───────────────────────────────────────────────────────────
 -- Last pregame quote per Kalshi player-prop contract: kalshi_snapshot_service
 -- overwrites each row every 15 min until tip-off, then leaves it alone.

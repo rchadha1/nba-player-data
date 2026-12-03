@@ -10,7 +10,8 @@ import json
 import threading
 import unicodedata
 import requests
-from datetime import datetime, date, timedelta
+from collections import Counter
+from datetime import datetime, date, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 from nba_api.stats.static import players as nba_players, teams as nba_teams
@@ -90,16 +91,37 @@ class EspnUnavailable(Exception):
 
 _ESPN_PAUSE_S = 7200  # 2 hours — after a 403/429, send ESPN nothing until this passes; retrying sooner may prolong a block
 _espn_paused_until = 0.0
+_espn_counts: Counter = Counter()   # ESPN requests by type since the last log line
+_espn_counts_since = time.time()
+_espn_counts_lock = threading.Lock()
+
+
+def _count_espn(kind: str) -> None:
+    """Tally an ESPN request; at most once an hour, log the tally (shows in the Railway logs)."""
+    global _espn_counts_since
+    with _espn_counts_lock:
+        _espn_counts[kind] += 1
+        minutes = (time.time() - _espn_counts_since) / 60
+        if minutes >= 60:
+            sent = sum(v for k, v in _espn_counts.items() if k not in ("refused", "held back by pause"))
+            print(f"[espn] {sent} request{'' if sent == 1 else 's'} in the last {minutes:.0f} min: "
+                  + ", ".join(f"{k} {v}" for k, v in _espn_counts.most_common()))
+            _espn_counts.clear()
+            _espn_counts_since = time.time()
 
 
 def _get(url: str, params: dict = {}) -> dict:
     global _espn_paused_until
     espn = "espn.com" in url
     if espn and time.time() < _espn_paused_until:
+        _count_espn("held back by pause")
         raise EspnUnavailable("ESPN requests are paused after ESPN refused one")
     time.sleep(0.3)
     r = requests.get(url, params=params, headers=HEADERS, timeout=30)
+    if espn:
+        _count_espn(url.rstrip("/").rsplit("/", 1)[-1])   # scoreboard, summary, injuries, roster, teams, gamelog
     if espn and r.status_code in (403, 429):
+        _count_espn("refused")
         _espn_paused_until = time.time() + _ESPN_PAUSE_S
         print(f"[espn] {r.status_code} from ESPN; pausing all ESPN requests for {_ESPN_PAUSE_S // 60} minutes")
         raise EspnUnavailable(f"ESPN returned {r.status_code}")
@@ -107,20 +129,58 @@ def _get(url: str, params: dict = {}) -> dict:
     return r.json()
 
 
-_SCOREBOARD_TTL = 60          # every feature shares one copy of each day's scoreboard for this long
-_SCOREBOARD_STALE_MAX = 1200  # if ESPN fails, keep serving the last good copy up to 20 minutes old
-_scoreboard_cache: dict[str, tuple[float, dict]] = {}   # "YYYYMMDD" ("" = ESPN's current day) → (time, data)
+_SCOREBOARD_FUTURE_TTL = 12 * 3600  # a later day: only its tip times are used, and they rarely move
+_SCOREBOARD_PREGAME_TTL = 3 * 3600  # today before the first tip: nothing changes but rare schedule moves
+_SCOREBOARD_GAME_LENGTH = 3 * 3600  # after the last tip, assume games could be final after this long
+_SCOREBOARD_TTL = 1800              # then check every 30 min until every game is final (overtime)
+_SCOREBOARD_STALE_MAX = 6 * 3600    # if ESPN fails, keep serving the last good copy this long
+_scoreboard_cache: dict[str, tuple[float, dict]] = {}   # "YYYYMMDD" (US Eastern day) → (time, data)
 _scoreboard_lock = threading.Lock()
 
 
+def _today_et() -> date:
+    """US Eastern date (EST): servers run on UTC, where tonight's games are already "tomorrow"."""
+    return (datetime.now(timezone.utc) - timedelta(hours=5)).date()
+
+
+def _tip_time(event: dict) -> datetime:
+    return datetime.fromisoformat(event["date"].replace("Z", "+00:00"))
+
+
+def game_state(event: dict) -> str:
+    """'pre' / 'in' / 'post', counting a game as started once its listed tip-off has passed,
+    since the shared scoreboard copy can be up to 30 minutes old."""
+    state = event["status"]["type"]["state"]
+    if state == "pre" and datetime.now(timezone.utc) >= _tip_time(event):
+        return "in"
+    return state
+
+
+def _scoreboard_fresh(dates: str, data: dict, age: float) -> bool:
+    events = data.get("events", [])
+    if all(e["status"]["type"]["state"] == "post" for e in events):
+        return True   # every game final, or no games: this day won't change
+    if dates > _today_et().strftime("%Y%m%d"):
+        return age < _SCOREBOARD_FUTURE_TTL
+    if all(game_state(e) == "pre" for e in events):
+        return age < _SCOREBOARD_PREGAME_TTL
+    # Games have tipped. "Started" comes from tip times, so nothing we use changes until the
+    # games can be final; only the box score sync needs to learn that they are.
+    last_tip = max(_tip_time(e) for e in events)
+    if datetime.now(timezone.utc) < last_tip + timedelta(seconds=_SCOREBOARD_GAME_LENGTH):
+        return True
+    return age < _SCOREBOARD_TTL
+
+
 def get_scoreboard(dates: str = "") -> dict:
-    """ESPN's scoreboard for a YYYYMMDD day ("" = ESPN's current day), shared app-wide for 60 seconds."""
+    """ESPN's scoreboard for a YYYYMMDD day ("" = today, US Eastern), one copy shared app-wide."""
+    dates = dates or _today_et().strftime("%Y%m%d")
     with _scoreboard_lock:   # one fetch at a time, so simultaneous callers share it
         hit = _scoreboard_cache.get(dates)
-        if hit and time.time() - hit[0] < _SCOREBOARD_TTL:
+        if hit and _scoreboard_fresh(dates, hit[1], time.time() - hit[0]):
             return hit[1]
         try:
-            data = _get(f"{ESPN_SITE}/scoreboard", {"dates": dates} if dates else {})
+            data = _get(f"{ESPN_SITE}/scoreboard", {"dates": dates})
         except Exception:
             if hit and time.time() - hit[0] < _SCOREBOARD_STALE_MAX:
                 return hit[1]
@@ -187,51 +247,100 @@ _ESPN_SITE_COOLDOWN_S = 180  # 3 minutes
 _espn_site_throttled_until: float = 0.0
 
 
-def _build_espn_id_cache() -> None:
-    """Fetches all 30 NBA team rosters to build player/team lookup caches."""
-    global _espn_id_cache, _espn_player_team_cache, _espn_team_roster_cache, _espn_team_abbr_cache
-    global _espn_site_throttled_until
-    if _espn_id_cache:
-        return  # already built
+_ROSTER_MAX_AGE_S = 24 * 3600     # trades and signings: a day-old roster is fine
+_ROSTER_REFRESH_EVERY_S = 15 * 60  # refresh stale rosters this often...
+_ROSTERS_PER_REFRESH = 2           # ...this many teams at a time, so 30 teams spread over hours
+_roster_fetched_at: dict[str, float] = {}   # team_id → when its roster was downloaded
+_espn_teams_list: list[dict] = []           # [{id, abbr, display_name, short_name, logo}], saved forever
+_last_roster_refresh = 0.0
+_espn_id_lock = threading.Lock()
 
-    if time.time() < _espn_site_throttled_until:
-        return  # ESPN_SITE failed recently — skip until cooldown expires
 
+def _cache_load(prefix: str) -> dict[str, tuple[float, object]]:
+    """{key: (fetched_at, data)} from the espn_cache table for keys starting with prefix."""
+    from app.db import get_conn, fetchall
+    with get_conn() as conn:
+        rows = fetchall(conn, "SELECT key, fetched_at, data FROM espn_cache WHERE key LIKE ?", (prefix + "%",))
+    return {r["key"]: (float(r["fetched_at"]), json.loads(r["data"])) for r in rows}
+
+
+def _cache_save(key: str, data: object) -> None:
+    from app.db import get_conn, execute
+    with get_conn() as conn:
+        execute(conn, """
+            INSERT INTO espn_cache (key, fetched_at, data) VALUES (?, ?, ?)
+            ON CONFLICT (key) DO UPDATE SET fetched_at = EXCLUDED.fetched_at, data = EXCLUDED.data
+        """, (key, time.time(), json.dumps(data)))
+
+
+def _apply_roster(team_id: str, players: list[dict]) -> None:
+    for p in players:
+        _espn_id_cache[p["full_name"].lower()] = p["id"]
+        _espn_player_team_cache[p["id"]] = team_id
+    _espn_team_roster_cache[team_id] = players
+
+
+def _download_roster(team_id: str) -> None:
+    roster = _get(f"{ESPN_SITE}/teams/{team_id}/roster")
+    players = [{"id": str(a["id"]), "full_name": a["displayName"]}
+               for a in roster.get("athletes", []) if a.get("displayName") and a.get("id")]
+    _apply_roster(team_id, players)
+    _roster_fetched_at[team_id] = time.time()
     try:
-        teams_data = _get(f"{ESPN_SITE}/teams")
+        _cache_save(f"roster:{team_id}", players)
     except Exception as e:
-        print(f"[_build_espn_id_cache] {type(e).__name__}: {e}")
-        _espn_site_throttled_until = time.time() + _ESPN_SITE_COOLDOWN_S
+        print(f"[rosters] couldn't save {team_id}: {type(e).__name__}: {e}")
+
+
+def _build_espn_id_cache() -> None:
+    """Player/team lookups from all 30 rosters. Saved in the database so a restart doesn't
+    re-download them; rosters over a day old are refreshed 2 teams per 15 minutes."""
+    global _last_roster_refresh, _espn_site_throttled_until
+    if _espn_id_cache and time.time() - _last_roster_refresh < _ROSTER_REFRESH_EVERY_S:
         return
-
-    team_list = [
-        t["team"]
-        for sport in teams_data.get("sports", [])
-        for league in sport.get("leagues", [])
-        for t in league.get("teams", [])
-    ]
-
-    for team in team_list:
-        team_id = str(team.get("id", ""))
-        abbr = team.get("abbreviation", "")
-        if team_id and abbr:
-            _espn_team_abbr_cache[team_id] = abbr
-
-    for team in team_list:
-        team_id = str(team.get("id", ""))
-        try:
-            roster = _get(f"{ESPN_SITE}/teams/{team_id}/roster")
-            team_players = []
-            for athlete in roster.get("athletes", []):
-                name     = athlete.get("displayName", "")
-                espn_id  = str(athlete.get("id", ""))
-                if name and espn_id:
-                    _espn_id_cache[name.lower()] = espn_id
-                    _espn_player_team_cache[espn_id] = team_id
-                    team_players.append({"id": espn_id, "full_name": name})
-            _espn_team_roster_cache[team_id] = team_players
-        except Exception:
-            continue
+    # One builder at a time; callers that already have rosters don't wait for a refresh
+    if not _espn_id_lock.acquire(blocking=not _espn_id_cache):
+        return
+    try:
+        if not _espn_id_cache:
+            try:
+                saved = _cache_load("")
+            except Exception as e:
+                print(f"[rosters] couldn't load saved rosters: {type(e).__name__}: {e}")
+                saved = {}
+            _espn_teams_list[:] = (saved.get("teams") or (0, []))[1]
+            for team in _espn_teams_list:
+                _espn_team_abbr_cache[team["id"]] = team["abbr"]
+            for key, (ts, players) in saved.items():
+                if key.startswith("roster:"):
+                    _apply_roster(key[7:], players)
+                    _roster_fetched_at[key[7:]] = ts
+        if time.time() < _espn_site_throttled_until:
+            return  # ESPN failed recently: skip until the cooldown passes
+        _last_roster_refresh = time.time()
+        if not _espn_team_abbr_cache:
+            teams_data = _get(f"{ESPN_SITE}/teams")
+            teams = [{"id": str(t["id"]), "abbr": t["abbreviation"], "display_name": t["displayName"],
+                      "short_name": t["shortDisplayName"], "logo": (t.get("logos") or [{}])[0].get("href", "")}
+                     for sp in teams_data.get("sports", []) for lg in sp.get("leagues", [])
+                     for t in (x["team"] for x in lg.get("teams", []))]
+            _espn_teams_list[:] = teams
+            for team in teams:
+                _espn_team_abbr_cache[team["id"]] = team["abbr"]
+            try:
+                _cache_save("teams", teams)
+            except Exception as e:
+                print(f"[rosters] couldn't save teams: {type(e).__name__}: {e}")
+        # Nothing saved yet (first run): every team now; otherwise the oldest few that are stale
+        stale = sorted((_roster_fetched_at.get(t, 0.0), t) for t in _espn_team_abbr_cache
+                       if time.time() - _roster_fetched_at.get(t, 0.0) >= _ROSTER_MAX_AGE_S)
+        for _, team_id in (stale if not _espn_id_cache else stale[:_ROSTERS_PER_REFRESH]):
+            _download_roster(team_id)
+    except Exception as e:
+        print(f"[rosters] {type(e).__name__}: {e}")
+        _espn_site_throttled_until = time.time() + _ESPN_SITE_COOLDOWN_S
+    finally:
+        _espn_id_lock.release()
 
 
 def _get_espn_athlete_id(player_name: str) -> Optional[str]:
@@ -270,13 +379,26 @@ def get_player_headshot_url(athlete_id: str) -> Optional[str]:
 
 
 _injuries_cache: dict = {"ts": 0.0, "data": None}
-_INJURIES_CACHE_TTL = 300  # 5 minutes — the same league-wide report serves every player
+_INJURIES_NEAR_TIP_WINDOW = 3 * 3600  # most reports land 30-120 min before tip-off
+_INJURIES_NEAR_TIP_TTL = 15 * 60      # inside that window: matches the 15-minute pick checks
+_INJURIES_FAR_TTL = 3 * 3600          # otherwise (morning, overnight, after tonight's tips)
+
+
+def _injuries_ttl() -> float:
+    """How long one league-wide injury report stays good, from today's upcoming tip times."""
+    try:
+        tips = [_tip_time(e) for e in get_scoreboard()["events"] if game_state(e) == "pre"]
+    except Exception:
+        return _INJURIES_NEAR_TIP_TTL   # tip times unknown: stay on the safe side
+    if tips and min(tips) - datetime.now(timezone.utc) < timedelta(seconds=_INJURIES_NEAR_TIP_WINDOW):
+        return _INJURIES_NEAR_TIP_TTL
+    return _INJURIES_FAR_TTL
 
 
 def _get_injuries() -> dict:
     """ESPN's league-wide injury report, cached. Raises if ESPN fails and nothing is cached."""
     now = time.time()
-    if _injuries_cache["data"] is None or now - _injuries_cache["ts"] >= _INJURIES_CACHE_TTL:
+    if _injuries_cache["data"] is None or now - _injuries_cache["ts"] >= _injuries_ttl():
         try:
             _injuries_cache["data"] = _get(f"{ESPN_SITE}/injuries")
         except Exception:
@@ -1311,22 +1433,11 @@ def get_player_recent_games(athlete_id: str, season: str = CURRENT_SEASON) -> li
 # ---------------------------------------------------------------------------
 
 def get_teams() -> list[dict]:
-    """Returns all NBA teams sorted alphabetically."""
-    data = _get(f"{ESPN_SITE}/teams")
-    teams = []
-    for sport in data.get("sports", []):
-        for league in sport.get("leagues", []):
-            for t in league.get("teams", []):
-                team = t.get("team", {})
-                logos = team.get("logos", [])
-                teams.append({
-                    "id":           team.get("id"),
-                    "abbreviation": team.get("abbreviation"),
-                    "display_name": team.get("displayName"),
-                    "short_name":   team.get("shortDisplayName"),
-                    "logo":         logos[0].get("href", "") if logos else "",
-                })
-    return sorted(teams, key=lambda x: x["display_name"])
+    """Returns all NBA teams sorted alphabetically, from the saved team list (no ESPN request)."""
+    _build_espn_id_cache()
+    return sorted(({"id": t["id"], "abbreviation": t["abbr"], "display_name": t["display_name"],
+                    "short_name": t["short_name"], "logo": t["logo"]} for t in _espn_teams_list),
+                  key=lambda x: x["display_name"])
 
 
 # ---------------------------------------------------------------------------
@@ -1334,16 +1445,13 @@ def get_teams() -> list[dict]:
 # ---------------------------------------------------------------------------
 
 def get_today_games() -> list[dict]:
-    """Returns today's NBA games from ESPN scoreboard. ESPN keeps serving last night's
-    games until sometime the next morning; once they're all final, show the next day's
-    (unless it has no games, e.g. Thanksgiving). Uses ESPN's own day, not the server clock,
-    so the server's time zone doesn't matter."""
-    data = get_scoreboard()
+    """Returns today's (US Eastern) NBA games from the shared scoreboard; once they're all
+    final, the next day's (unless it has no games, e.g. Thanksgiving)."""
+    today = _today_et()
+    data = get_scoreboard(today.strftime("%Y%m%d"))
     events = data.get("events", [])
-    espn_day = data.get("day", {}).get("date")
-    if espn_day and events and all(e.get("status", {}).get("type", {}).get("state") == "post" for e in events):
-        next_day = datetime.strptime(espn_day, "%Y-%m-%d").date() + timedelta(days=1)
-        nxt = get_scoreboard(next_day.strftime("%Y%m%d"))
+    if events and all(e.get("status", {}).get("type", {}).get("state") == "post" for e in events):
+        nxt = get_scoreboard((today + timedelta(days=1)).strftime("%Y%m%d"))
         if nxt.get("events"):
             data = nxt
     games = []
@@ -1366,7 +1474,7 @@ def get_today_games() -> list[dict]:
         games.append({
             "id":              event.get("id"),
             "name":            event.get("name", ""),
-            "status_state":    status_type.get("state", "pre"),  # pre, in, post
+            "status_state":    game_state(event),  # pre, in, post (in once the tip time passes)
             "status_detail":   status.get("displayClock", ""),
             "status_period":   status.get("period", 0),
             "status_short":    status_type.get("shortDetail", ""),
@@ -1393,27 +1501,27 @@ def get_today_games() -> list[dict]:
 # Game roster — players from both teams for a given game
 # ---------------------------------------------------------------------------
 
-_ROSTER_SUMMARY_TTL = 6 * 3600   # the teams in a game never change; > the 15-minute warm cycle
-_roster_summary_cache: dict[str, tuple[float, dict]] = {}
+_game_teams_cache: dict[str, list[dict]] = {}   # game_id → [{team, homeAway}]; a game's teams never change
 
 
-def _roster_summary(game_id: str) -> dict:
-    hit = _roster_summary_cache.get(game_id)
-    if hit and time.time() - hit[0] < _ROSTER_SUMMARY_TTL:
-        return hit[1]
-    data = _get(f"{ESPN_SITE}/summary", {"event": game_id})
-    _roster_summary_cache[game_id] = (time.time(), data)
-    return data
+def _game_teams(game_id: str) -> list[dict]:
+    """The game's two teams as [{team, homeAway}]: from a saved scoreboard when the game is on one
+    (today's and tomorrow's always are), otherwise from the game's summary, kept for good."""
+    for _, board in list(_scoreboard_cache.values()):
+        for ev in board.get("events", []):
+            if ev.get("id") == game_id:
+                return ev["competitions"][0]["competitors"]
+    if game_id not in _game_teams_cache:
+        data = _get(f"{ESPN_SITE}/summary", {"event": game_id})
+        _game_teams_cache[game_id] = data.get("boxscore", {}).get("teams", [])
+    return _game_teams_cache[game_id]
 
 
 def get_game_roster(game_id: str) -> dict:
     """Returns players for both teams in a game, with injury status where available."""
     _build_espn_id_cache()
 
-    # Game summary, only to identify the two teams (which never change), so it's kept for hours
-    data = _roster_summary(game_id)
-    boxscore = data.get("boxscore", {})
-    teams_data = boxscore.get("teams", [])
+    teams_data = _game_teams(game_id)
 
     result = {}
     injury_map: dict[str, dict] = {}
@@ -1443,7 +1551,7 @@ def get_game_roster(game_id: str) -> dict:
         team_info = team_entry.get("team", {})
         team_id = str(team_info.get("id", ""))
         abbr = team_info.get("abbreviation", "")
-        logos = team_info.get("logos", [])
+        logo = team_info.get("logo") or (team_info.get("logos") or [{}])[0].get("href", "")
         players_raw = _espn_team_roster_cache.get(team_id, [])
         players = []
         for p in players_raw:
@@ -1459,7 +1567,7 @@ def get_game_roster(game_id: str) -> dict:
             "abbr":       abbr,
             "name":       team_info.get("displayName", ""),
             "short_name": team_info.get("shortDisplayName", ""),
-            "logo":       logos[0].get("href", "") if logos else "",
+            "logo":       logo,
             "home_away":  team_entry.get("homeAway"),
             "players":    sorted(players, key=lambda x: x["name"]),
         }
@@ -1780,7 +1888,7 @@ def get_kalshi_game_state(player_name: str) -> Optional[str]:
         comp = ev["competitions"][0]
         abbrs = {_ESPN_TO_NBA_ABBR.get(c["team"]["abbreviation"], c["team"]["abbreviation"]) for c in comp["competitors"]}
         if abbrs == teams:
-            return ev["status"]["type"]["state"]
+            return game_state(ev)
     return None
 
 
@@ -2198,39 +2306,29 @@ def get_playoff_games() -> list[dict]:
     Returns recent and upcoming NBA games for the current phase: playoff games from
     the last 14 days through the next 7, or regular-season games from the last 3 days
     through the next 1 (~7 games a night, so a shorter window keeps the list usable).
-    Results are cached for 10 minutes to avoid hammering ESPN.
+    Results are cached for 10 minutes; each day comes from the shared scoreboard.
     """
     with _playoff_lock:
         if time.time() - _playoff_cache["ts"] < 600:
             return _playoff_cache["data"]
 
     playoffs    = get_season_phase() == "playoffs"
-    season_type = "3" if playoffs else "2"
-    today       = date.today()
+    season_type = 3 if playoffs else 2
+    today       = _today_et()
     start_date  = today - timedelta(days=14 if playoffs else 3)
     end_date    = today + timedelta(days=7 if playoffs else 1)
-    start_s    = start_date.strftime("%Y%m%d")
-    end_s      = end_date.strftime("%Y%m%d")
 
+    # One day at a time from the shared scoreboard: today and tomorrow are already saved for
+    # the background loops, and finished days are saved for good
     events: list[dict] = []
-
-    # Try the range form first; ESPN supports YYYYMMDD-YYYYMMDD
-    try:
-        data   = _get(f"{ESPN_SITE}/scoreboard", {"dates": f"{start_s}-{end_s}", "seasontype": season_type})
-        events = data.get("events", [])
-    except Exception:
-        events = []
-
-    # Fall back: one request per date (slower but reliable)
-    if not events:
-        current = start_date
-        while current <= end_date:
-            try:
-                d = _get(f"{ESPN_SITE}/scoreboard", {"dates": current.strftime("%Y%m%d"), "seasontype": season_type})
-                events.extend(d.get("events", []))
-            except Exception:
-                pass
-            current += timedelta(days=1)
+    current = start_date
+    while current <= end_date:
+        try:
+            day = get_scoreboard(current.strftime("%Y%m%d"))
+            events.extend(e for e in day.get("events", []) if e.get("season", {}).get("type") == season_type)
+        except Exception:
+            pass
+        current += timedelta(days=1)
 
     games: list[dict] = []
     seen:  set[str]   = set()
@@ -2282,7 +2380,7 @@ def get_playoff_games() -> list[dict]:
             "name":         event.get("name", ""),
             "series":       series_text,
             "game_date":    game_date,
-            "status_state": status_t.get("state", "pre"),
+            "status_state": game_state(event),  # in once the tip time passes
             "completed":    status_t.get("completed", False),
             "home_abbr":    home_team.get("abbreviation", ""),
             "home_name":    home_team.get("displayName", ""),

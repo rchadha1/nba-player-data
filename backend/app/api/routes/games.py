@@ -12,7 +12,7 @@ from app.services import nba_service
 from app.services.pick_log_service import record_picks
 from app.services.nba_service import (
     get_play_by_play, get_today_games, get_game_roster, get_playoff_games, get_kalshi_quotes, kalshi_lines_from_quotes,
-    get_kalshi_urls, get_scoreboard, _get, ESPN_SITE,
+    get_kalshi_urls, get_scoreboard, game_state, _get, ESPN_SITE,
 )
 
 router = APIRouter()
@@ -160,7 +160,7 @@ def start_edges_warm_loop() -> None:
                 # US Eastern date: servers run on UTC, where tonight's games are already "tomorrow"
                 today_et = (datetime.now(timezone.utc) - timedelta(hours=5)).date()
                 board = get_scoreboard(today_et.strftime("%Y%m%d"))
-                pre = [ev for ev in board.get("events", []) if ev["status"]["type"]["state"] == "pre"]
+                pre = [ev for ev in board.get("events", []) if game_state(ev) == "pre"]
                 t0, logged = time.time(), 0
                 for ev in pre:
                     result = _compute_edges(ev["id"])
