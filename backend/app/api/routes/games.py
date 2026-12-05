@@ -10,6 +10,7 @@ from app.services.betting_service import predict_game_performance
 from app.services.box_score_service import get_season_games
 from app.services import nba_service
 from app.services.pick_log_service import record_picks
+from app.services.kalshi_snapshot_service import snapshot_kalshi_quotes
 from app.services.nba_service import (
     get_play_by_play, get_today_games, get_game_roster, get_playoff_games, get_kalshi_quotes, kalshi_lines_from_quotes,
     get_kalshi_urls, get_scoreboard, game_state, _get, ESPN_SITE,
@@ -153,9 +154,14 @@ def _compute_edges(game_id: str) -> Optional[dict]:
 def start_edges_warm_loop() -> None:
     """Daemon thread: every _EDGES_WARM_MIN minutes, pre-compute Best Bets for today's games
     that haven't tipped, so a click is served from cache instead of waiting ~10-30s, and log
-    every prop's grade to model_picks for the money test."""
+    every prop's grade to model_picks for the money test. Each cycle first records Kalshi quotes, so
+    the pick check reuses that Kalshi download instead of making its own."""
     def loop():
         while True:
+            try:
+                print(f"[kalshi_quotes] stored {snapshot_kalshi_quotes()} pregame quotes")
+            except Exception as e:
+                print(f"[kalshi_quotes] snapshot failed: {e}")
             try:
                 # US Eastern date: servers run on UTC, where tonight's games are already "tomorrow"
                 today_et = (datetime.now(timezone.utc) - timedelta(hours=5)).date()

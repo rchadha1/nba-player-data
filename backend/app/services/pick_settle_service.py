@@ -20,12 +20,10 @@ from datetime import date, datetime, timedelta
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
-import requests
-
 from app.core.config import settings
 from app.db import get_conn, execute, fetchall
 from app.services.box_score_service import sync_box_scores
-from app.services.nba_service import _KALSHI_BASE, _KALSHI_SERIES, _normalize_name
+from app.services.nba_service import _KALSHI_SERIES, _kalshi_get, _normalize_name
 
 _STAT_COL = {"PTS": "pts", "REB": "reb", "AST": "ast", "3PT": "fg3m", "STL": "stl", "BLK": "blk", "FTM": "ftm"}
 _TICKERS_PER_REQUEST = 50
@@ -48,10 +46,8 @@ def _contract(pick: dict) -> Optional[tuple[str, str]]:
 def _settled_markets(tickers: list[str]) -> dict[str, dict]:
     markets = {}
     for i in range(0, len(tickers), _TICKERS_PER_REQUEST):
-        resp = requests.get(f"{_KALSHI_BASE}/markets", timeout=15, params={
-            "tickers": ",".join(tickers[i:i + _TICKERS_PER_REQUEST]), "limit": _TICKERS_PER_REQUEST})
-        resp.raise_for_status()
-        for m in resp.json().get("markets", []):
+        data = _kalshi_get({"tickers": ",".join(tickers[i:i + _TICKERS_PER_REQUEST]), "limit": _TICKERS_PER_REQUEST})
+        for m in data.get("markets", []):
             if m["status"] == "finalized" and m["result"] in ("yes", "no", "scalar"):
                 markets[m["ticker"]] = m
     return markets

@@ -5,8 +5,6 @@ so model picks can later be backtested against prices that were actually availab
 Every 15 minutes each contract whose game hasn't tipped is overwritten with its current
 quote; once the game starts the row stops changing, leaving the final pregame quote.
 """
-import threading
-import time
 from datetime import datetime, timezone
 
 from psycopg2.extras import execute_values
@@ -35,7 +33,9 @@ def snapshot_kalshi_quotes() -> int:
     now = datetime.now(timezone.utc)
     tips_by_date: dict = {}
     rows = []
-    for stat, m in _kalshi_markets():
+    fetched_at, markets = _kalshi_markets()
+    fetched_at = datetime.fromtimestamp(fetched_at, timezone.utc)
+    for stat, m in markets:
         if m.get("strike_type") != "greater" or m.get("floor_strike") is None:
             continue
         game_date = _kalshi_event_date(m["event_ticker"])
@@ -48,7 +48,7 @@ def snapshot_kalshi_quotes() -> int:
         rows.append((
             m["ticker"], m["event_ticker"], game_date, tip, m.get("title", "").split(":")[0], stat,
             float(m["floor_strike"]), float(m.get("yes_bid_dollars") or 0), float(m.get("yes_ask_dollars") or 0),
-            float(m.get("last_price_dollars") or 0), now,
+            float(m.get("last_price_dollars") or 0), fetched_at,
         ))
     if rows:
         with get_conn() as conn:
@@ -63,14 +63,3 @@ def snapshot_kalshi_quotes() -> int:
             """, rows)
     return len(rows)
 
-
-def start_snapshot_loop(interval_minutes: float = 15) -> None:
-    """Daemon thread: snapshot now, then every interval_minutes. Failures are logged and retried next cycle."""
-    def loop():
-        while True:
-            try:
-                print(f"[kalshi_quotes] stored {snapshot_kalshi_quotes()} pregame quotes")
-            except Exception as e:
-                print(f"[kalshi_quotes] snapshot failed: {e}")
-            time.sleep(interval_minutes * 60)
-    threading.Thread(target=loop, daemon=True).start()

@@ -1759,23 +1759,49 @@ def _ladder_to_line(ladder: list[tuple[float, float]]) -> Optional[float]:
     return None
 
 
-def _kalshi_markets():
-    """Yields (stat, market) for every open NBA player-prop market. Raises on HTTP failure."""
-    for series, stat in _KALSHI_SERIES.items():
-        cursor = ""
-        while True:
-            resp = requests.get(
-                f"{_KALSHI_BASE}/markets",
-                params={"series_ticker": series, "status": "open", "limit": 1000, "cursor": cursor},
-                timeout=15,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            for m in data.get("markets", []):
-                yield stat, m
-            cursor = data.get("cursor") or ""
-            if not cursor:
-                break
+_KALSHI_PAUSE_S = 1800  # 30 minutes — after a 429, send Kalshi nothing until this passes
+_kalshi_paused_until: float = 0.0
+
+
+class KalshiUnavailable(Exception):
+    """Kalshi refused a request (429), so every Kalshi request is paused instead of retried."""
+
+
+def _kalshi_get(params: dict) -> dict:
+    """GET {_KALSHI_BASE}/markets. Every Kalshi request goes through here: a 429 pauses them all."""
+    global _kalshi_paused_until
+    if time.time() < _kalshi_paused_until:
+        raise KalshiUnavailable("Kalshi requests paused after a 429")
+    resp = requests.get(f"{_KALSHI_BASE}/markets", params=params, timeout=15)
+    if resp.status_code == 429:
+        _kalshi_paused_until = time.time() + _KALSHI_PAUSE_S
+        print(f"[kalshi] 429 from Kalshi; pausing all Kalshi requests for {_KALSHI_PAUSE_S // 60} minutes")
+    resp.raise_for_status()
+    return resp.json()
+
+
+_kalshi_download_cache: tuple = (0.0, [])   # (fetched_at, [(stat, market)])
+_kalshi_download_lock = threading.Lock()
+
+
+def _kalshi_markets() -> tuple[float, list]:
+    """(fetched_at, [(stat, market)]) for every open NBA player-prop market. One download is shared
+    by the price recorder and the pick check for _KALSHI_CACHE_TTL. Raises on HTTP failure."""
+    global _kalshi_download_cache
+    with _kalshi_download_lock:
+        if time.time() - _kalshi_download_cache[0] < _KALSHI_CACHE_TTL:
+            return _kalshi_download_cache
+        markets = []
+        for series, stat in _KALSHI_SERIES.items():
+            cursor = ""
+            while True:
+                data = _kalshi_get({"series_ticker": series, "status": "open", "limit": 1000, "cursor": cursor})
+                markets += [(stat, m) for m in data.get("markets", [])]
+                cursor = data.get("cursor") or ""
+                if not cursor:
+                    break
+        _kalshi_download_cache = (time.time(), markets)
+        return _kalshi_download_cache
 
 
 _KALSHI_LINE_MAX_SPREAD = 0.10  # quotes wider than this are too thin to infer a line from
@@ -1794,7 +1820,8 @@ def _fetch_kalshi() -> Optional[dict]:
     # {(name, stat): {event_ticker: [(strike, yes_bid, yes_ask, ticker)]}}
     ladders: dict = {}
     try:
-        for stat, m in _kalshi_markets():
+        fetched_at, markets = _kalshi_markets()
+        for stat, m in markets:
             bid = float(m.get("yes_bid_dollars") or 0)
             ask = float(m.get("yes_ask_dollars") or 0)
             if m.get("strike_type") != "greater" or not ask or m.get("floor_strike") is None:
@@ -1825,7 +1852,7 @@ def _fetch_kalshi() -> Optional[dict]:
     _kalshi_cache = result
     _kalshi_events.clear()
     _kalshi_events.update(events)
-    _kalshi_cache_ts = now
+    _kalshi_cache_ts = fetched_at
     return result
 
 
