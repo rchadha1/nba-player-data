@@ -9,11 +9,13 @@ import { AddToSlipModal } from "@/components/AddToSlipModal";
 import { BetRow } from "@/components/BetRow";
 import { betKey, useSavedBets } from "../lib/savedBets";
 import { useModelChoice } from "../lib/modelChoice";
+import { useRequireLogin } from "@/lib/requireLogin";
 
 function BestBets({ gameId, onOpenPlayer }: { gameId: string; onOpenPlayer: (id: string, name: string) => void }) {
   const [edges, setEdges] = useState<GameEdges | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const requireLogin = useRequireLogin();
   const [slipBet, setSlipBet] = useState<(BetEvaluation & { playerId: string; playerName: string; kalshiUrl?: string }) | null>(null);
   const [addedBets, markAdded] = useSavedBets();
   const { weight: modelWeight } = useModelChoice();
@@ -85,7 +87,7 @@ function BestBets({ gameId, onOpenPlayer }: { gameId: string; onOpenPlayer: (id:
                 teammateShots={b.teammateShots}
                 kalshiUrl={b.kalshiUrl}
                 added={addedBets.has(betKey(b.playerName, b.prop))}
-                onAdd={() => setSlipBet(b)}
+                onAdd={() => requireLogin() && setSlipBet(b)}
                 live={live}
               />
             ))}

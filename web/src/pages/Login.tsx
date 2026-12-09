@@ -1,7 +1,10 @@
+import { useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import { saveReturnTo } from "@/lib/requireLogin";
 
 export default function Login() {
   const { signIn, loading } = useAuth();
+  const from = (useLocation().state as { from?: string } | null)?.from;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "60vh", gap: 24 }}>
@@ -10,7 +13,7 @@ export default function Login() {
         <p style={{ color: "var(--muted-foreground)", fontSize: 14 }}>Sign in to track your picks and predictions</p>
       </div>
       <button
-        onClick={signIn}
+        onClick={() => { if (from) saveReturnTo(from); signIn(); }}
         disabled={loading}
         style={{
           display: "flex", alignItems: "center", gap: 10,

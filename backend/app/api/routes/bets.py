@@ -2,7 +2,6 @@ from typing import Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from app.services.betting_service import analyze_player_prop, predict_game_performance
-from app.services.llm_service import situational_reasoning
 from app.services.series_flow_service import get_series_flow
 from app.services.nba_service import CURRENT_SEASON
 from app.core.auth import get_current_user
@@ -26,11 +25,10 @@ class PredictRequest(BaseModel):
     season: str = CURRENT_SEASON
     is_home: Optional[bool] = None
     spread: Optional[float] = None
-    series_context: Optional[str] = None  # e.g. "Series tied 1-1, team lost G2 at home"
 
 
 @router.post("/predict")
-def predict_game(req: PredictRequest, _: dict = Depends(get_current_user)):
+def predict_game(req: PredictRequest):
     result = predict_game_performance(
         player_id=req.player_id,
         opponent=req.opponent,
@@ -39,20 +37,6 @@ def predict_game(req: PredictRequest, _: dict = Depends(get_current_user)):
         is_home=req.is_home,
         spread=req.spread,
     )
-
-    if req.series_context:
-        try:
-            result["situational_reasoning"] = situational_reasoning(
-                player_name    = result.get("player_name", req.player_id),
-                opponent       = req.opponent,
-                is_home        = req.is_home,
-                series_context = req.series_context,
-                props          = result.get("props", {}),
-                risk_flags     = result.get("risk_flags", {}),
-            )
-        except Exception:
-            result["situational_reasoning"] = None
-
     return result
 
 

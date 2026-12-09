@@ -30,6 +30,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { useRequireLogin } from "@/lib/requireLogin";
 
 const PROPS = ["PTS", "REB", "AST", "STL", "BLK", "2PM", "2PA", "3PT", "3PA", "FTM", "FTA"];
 const COMBO_PROPS = [
@@ -275,6 +276,7 @@ export default function PlayerDetail() {
 
 
   // Add-to-bet-slip modal
+  const requireLogin = useRequireLogin();
   const [slipBet, setSlipBet] = useState<BetEvaluation | null>(null);
   const [addedBets, markAdded] = useSavedBets();
 
@@ -606,7 +608,7 @@ export default function PlayerDetail() {
                                     teammateShots={prediction.teammate_shots}
                                     kalshiUrl={ppUrls[b.prop] && kalshiOrderUrl(ppUrls[b.prop], b)}
                                     added={addedBets.has(betKey(playerName ?? "", b.prop))}
-                                    onAdd={() => setSlipBet(b)}
+                                    onAdd={() => requireLogin() && setSlipBet(b)}
                                     live={live}
                                   />
                                 ))}

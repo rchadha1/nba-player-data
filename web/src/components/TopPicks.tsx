@@ -8,6 +8,7 @@ import { AddToSlipModal } from "@/components/AddToSlipModal";
 import { BetRow } from "@/components/BetRow";
 import { betKey, useSavedBets } from "@/lib/savedBets";
 import { useModelChoice } from "@/lib/modelChoice";
+import { useRequireLogin } from "@/lib/requireLogin";
 
 type Pick = BetEvaluation & {
   gameId: string; gameLabel: string; playerId: string; playerName: string; opponentName: string; isHome: boolean;
@@ -20,6 +21,7 @@ export function TopPicks() {
   const [data, setData] = useState<TonightEdges | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const requireLogin = useRequireLogin();
   const [slipBet, setSlipBet] = useState<Pick | null>(null);
   const [added, markAdded] = useSavedBets();
   const { weight: modelWeight } = useModelChoice();
@@ -107,7 +109,7 @@ export function TopPicks() {
                 teammateShots={b.teammateShots}
                 kalshiUrl={b.kalshiUrl}
                 added={added.has(betKey(b.playerName, b.prop))}
-                onAdd={() => setSlipBet(b)}
+                onAdd={() => requireLogin() && setSlipBet(b)}
               />
             ))}
           </div>

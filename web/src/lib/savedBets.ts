@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
+import { useAuth } from "@/contexts/AuthContext";
 
 /** Key for "already have a bet on this player's stat". By name, not id: Best Bets saves
  *  ESPN ids and the player page saves NBA ids. */
@@ -15,7 +16,9 @@ function todayStr(): string {
 /** betKeys of today's saved slips (any line or side), plus a setter to mark new ones. */
 export function useSavedBets() {
   const [saved, setSaved] = useState<Set<string>>(new Set());
+  const { session } = useAuth();
   useEffect(() => {
+    if (!session) return;   // visitors have no saved bets
     const today = todayStr();
     api.listPicks()
       .then((picks) => setSaved((prev) => {
@@ -24,7 +27,7 @@ export function useSavedBets() {
         return next;
       }))
       .catch(() => {});
-  }, []);
+  }, [session]);
   const add = (playerName: string, prop: string) => setSaved((prev) => new Set(prev).add(betKey(playerName, prop)));
   return [saved, add] as const;
 }

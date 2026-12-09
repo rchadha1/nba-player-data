@@ -1,10 +1,12 @@
 import json
+from typing import Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import jwt, JWTError
 from app.core.config import settings
 
 _bearer = HTTPBearer()
+_optional_bearer = HTTPBearer(auto_error=False)
 
 
 def _get_jwt_key():
@@ -34,6 +36,13 @@ def get_current_user(
         "email": payload.get("email", ""),
         "role": payload.get("app_metadata", {}).get("role", "standard"),
     }
+
+
+def get_optional_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_optional_bearer),
+) -> Optional[dict]:
+    """The signed-in user, or None for a visitor with no token (a bad token is still a 401)."""
+    return get_current_user(credentials) if credentials else None
 
 
 def require_premium(user: dict = Depends(get_current_user)) -> dict:

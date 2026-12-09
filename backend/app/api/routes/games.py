@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends
-from app.core.auth import get_current_user
+from fastapi import HTTPException
+from app.core.auth import get_optional_user
 from app.services.betting_service import predict_game_performance
 from app.services.box_score_service import get_season_games
 from app.services import nba_service
@@ -48,7 +49,7 @@ async def play_by_play(game_id: str):
 
 
 @router.get("/{game_id}/edges")
-def game_edges(game_id: str, _: dict = Depends(get_current_user)):
+def game_edges(game_id: str, user: Optional[dict] = Depends(get_optional_user)):
     """
     Prediction + Kalshi quotes for every non-Out player in the game who has Kalshi markets.
     Grading stays client-side (betEvaluator.ts) so the rules live in one place.
@@ -59,9 +60,12 @@ def game_edges(game_id: str, _: dict = Depends(get_current_user)):
     pregame model can't see.
     """
     t0 = time.time()
-    # Today's games come from the shared scoreboard; only other days need the game's own summary
-    state = next((g["status_state"] for g in get_today_games() if g["id"] == game_id), None) \
-        or _get(f"{ESPN_SITE}/summary", {"event": game_id})["header"]["competitions"][0]["status"]["type"]["state"]
+    # Today's games come from the shared scoreboard; only other days need the game's own summary.
+    # Today's games are public; other days cost an ESPN request each, so they need a login.
+    state = next((g["status_state"] for g in get_today_games() if g["id"] == game_id), None)
+    if state is None and user is None:
+        raise HTTPException(status_code=401, detail="Sign in to see picks for games not played today")
+    state = state or _get(f"{ESPN_SITE}/summary", {"event": game_id})["header"]["competitions"][0]["status"]["type"]["state"]
     result, cached = _cached_edges(game_id)
     if result is None:
         return {"status": "unavailable", "players": [], "failed": [], "game_state": state}
@@ -71,7 +75,7 @@ def game_edges(game_id: str, _: dict = Depends(get_current_user)):
 
 
 @router.get("/tonight-edges")
-def tonight_edges(_: dict = Depends(get_current_user)):
+def tonight_edges():
     """
     Best Bets data for every game today that hasn't tipped, for the cross-game Top Picks.
     One ESPN scoreboard call for game states; predictions come from the warm cache (computed
