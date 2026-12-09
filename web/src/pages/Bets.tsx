@@ -185,6 +185,7 @@ export default function Bets() {
   const notesRef = useRef<HTMLInputElement>(null);
 
   const [editPick, setEditPick] = useState<BetPick | null>(null);
+  const [view, setView] = useState<"straight" | "parlay">("straight");
 
   async function load() {
     setLoading(true);
@@ -475,6 +476,19 @@ export default function Bets() {
       {loading && <p className="text-muted-foreground text-sm">Loading…</p>}
 
       {parlayLegs.length > 0 && (
+        <div className="flex rounded-md border border-input overflow-hidden text-sm">
+          {(["straight", "parlay"] as const).map(v => (
+            <button key={v} type="button" onClick={() => setView(v)}
+              className={cn("flex-1 py-1.5 font-medium transition-colors",
+                view === v ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground"
+              )}>
+              {v === "straight" ? `Straights (${pending.length + settled.length})` : `Parlays (${new Set(parlayLegs.map(p => p.parlay)).size})`}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {view === "parlay" && parlayLegs.length > 0 && (
         <div>
           <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">
             Parlays{stats?.parlays && ` · ${stats.parlays.wins}W / ${stats.parlays.losses}L${stats.parlays.voids > 0 ? ` · ${stats.parlays.voids} void` : ""}`}
@@ -484,7 +498,7 @@ export default function Bets() {
         </div>
       )}
 
-      {pending.length > 0 && (
+      {(view === "straight" || parlayLegs.length === 0) && pending.length > 0 && (
         <div>
           <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">Pending ({pending.length})</h2>
           <PickTable picks={pending} onEdit={setEditPick} onDelete={handleDelete}
@@ -492,7 +506,7 @@ export default function Bets() {
         </div>
       )}
 
-      {settled.length > 0 && (
+      {(view === "straight" || parlayLegs.length === 0) && settled.length > 0 && (
         <div>
           <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">Settled ({settled.length})</h2>
           <PickTable picks={settled} onEdit={setEditPick} onDelete={handleDelete}
