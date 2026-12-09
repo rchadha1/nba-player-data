@@ -296,8 +296,11 @@ export default function Bets() {
               <div className="text-xs font-semibold text-muted-foreground mb-1.5">By prop</div>
               {Object.entries(stats.by_prop).map(([p, s]) => (
                 <div key={p} className="flex items-center justify-between text-xs py-0.5">
-                  <span className="font-mono">{p}</span>
-                  <span className="text-muted-foreground">
+                  <span className="font-mono">
+                    <span className="sm:hidden">{p.includes("+") ? p.split("+").map(s => s[0]).join("") : p}</span>
+                    <span className="hidden sm:inline">{p}</span>
+                  </span>
+                  <span className="text-muted-foreground whitespace-nowrap">
                     {s.wins}W {s.losses}L
                     {s.win_rate != null && (
                       <span className={cn("ml-1.5 font-semibold", s.win_rate >= 0.55 ? "text-emerald-500" : s.win_rate < 0.45 ? "text-red-400" : "")}>
@@ -320,12 +323,12 @@ export default function Bets() {
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-border bg-muted/40">
-                    <th className="text-left px-4 py-2 font-semibold">Prop</th>
-                    <th className="px-3 py-2 font-semibold text-center">OVER W</th>
-                    <th className="px-3 py-2 font-semibold text-center">OVER L</th>
+                    <th className="text-left px-3 sm:px-4 py-2 font-semibold">Prop</th>
+                    <th className="hidden sm:table-cell px-3 py-2 font-semibold text-center">OVER W</th>
+                    <th className="hidden sm:table-cell px-3 py-2 font-semibold text-center">OVER L</th>
                     <th className="px-3 py-2 font-semibold text-center">OVER %</th>
-                    <th className="px-3 py-2 font-semibold text-center">UNDER W</th>
-                    <th className="px-3 py-2 font-semibold text-center">UNDER L</th>
+                    <th className="hidden sm:table-cell px-3 py-2 font-semibold text-center">UNDER W</th>
+                    <th className="hidden sm:table-cell px-3 py-2 font-semibold text-center">UNDER L</th>
                     <th className="px-3 py-2 font-semibold text-center">UNDER %</th>
                     <th className="px-3 py-2 font-semibold text-center">Total %</th>
                   </tr>
@@ -343,14 +346,14 @@ export default function Bets() {
                       r == null ? "text-muted-foreground" : r >= 0.55 ? "text-emerald-500 font-semibold" : r < 0.45 ? "text-red-400 font-semibold" : "";
                     return (
                       <tr key={prop} className="border-b border-border hover:bg-muted/20">
-                        <td className="px-4 py-2 font-mono font-semibold">{prop}</td>
-                        <td className="px-3 py-2 text-center">{over.wins}</td>
-                        <td className="px-3 py-2 text-center">{over.losses}</td>
-                        <td className={cn("px-3 py-2 text-center", rateClass(over.win_rate))}>{pct(over.win_rate)}</td>
-                        <td className="px-3 py-2 text-center">{under.wins}</td>
-                        <td className="px-3 py-2 text-center">{under.losses}</td>
-                        <td className={cn("px-3 py-2 text-center", rateClass(under.win_rate))}>{pct(under.win_rate)}</td>
-                        <td className={cn("px-3 py-2 text-center", rateClass(totalRate))}>{pct(totalRate)}</td>
+                        <td className="px-3 sm:px-4 py-2 font-mono font-semibold">{prop}</td>
+                        <td className="hidden sm:table-cell px-3 py-2 text-center">{over.wins}</td>
+                        <td className="hidden sm:table-cell px-3 py-2 text-center">{over.losses}</td>
+                        <td className={cn("px-3 py-2 text-center", rateClass(over.win_rate))}><span className="hidden sm:inline">{pct(over.win_rate)}</span><span className="sm:hidden block font-normal text-foreground">{over.wins}-{over.losses}</span><span className="sm:hidden block text-[10px]">{pct(over.win_rate)}</span></td>
+                        <td className="hidden sm:table-cell px-3 py-2 text-center">{under.wins}</td>
+                        <td className="hidden sm:table-cell px-3 py-2 text-center">{under.losses}</td>
+                        <td className={cn("px-3 py-2 text-center", rateClass(under.win_rate))}><span className="hidden sm:inline">{pct(under.win_rate)}</span><span className="sm:hidden block font-normal text-foreground">{under.wins}-{under.losses}</span><span className="sm:hidden block text-[10px]">{pct(under.win_rate)}</span></td>
+                        <td className={cn("px-3 py-2 text-center", rateClass(totalRate))}><span className="hidden sm:inline">{pct(totalRate)}</span><span className="sm:hidden block font-normal text-foreground">{totalW}-{totalL}</span><span className="sm:hidden block text-[10px]">{pct(totalRate)}</span></td>
                       </tr>
                     );
                   })}
@@ -419,7 +422,7 @@ export default function Bets() {
                     </option>
                   ))}
                 </select>
-                <input className={inp} type="date" value={form.game_date}
+                <input className={cn(inp, "col-span-2 sm:col-span-1")} type="date" value={form.game_date}
                   onChange={e => setForm(f => ({ ...f, game_date: e.target.value }))} />
               </>
             )}

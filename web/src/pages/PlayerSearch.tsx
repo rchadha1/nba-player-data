@@ -103,7 +103,7 @@ export default function PlayerSearch() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-start pt-[15vh] px-4">
+    <div className="min-h-screen flex flex-col items-center justify-start pt-6 sm:pt-[15vh] px-0 sm:px-4">
       <div className="mb-10 text-center space-y-3">
         <div className="inline-flex items-center gap-2 bg-primary/10 text-primary text-xs font-semibold px-3 py-1.5 rounded-full mb-2 tracking-wide uppercase">
           <TrendingUp className="h-3.5 w-3.5" />
@@ -119,7 +119,7 @@ export default function PlayerSearch() {
 
       <div className="w-full max-w-xl">
         <div
-          className={`flex items-center gap-3 bg-card border-2 rounded-2xl px-5 py-3.5 shadow-sm transition-all duration-200 ${
+          className={`flex items-center gap-3 bg-card border-2 rounded-2xl px-4 sm:px-5 py-3.5 shadow-sm transition-all duration-200 ${
             focused ? "border-primary shadow-primary/20 shadow-md" : "border-border"
           }`}
         >
@@ -132,7 +132,7 @@ export default function PlayerSearch() {
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             placeholder="Search by player name…"
-            className="flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/60"
+            className="flex-1 min-w-0 bg-transparent text-base outline-none placeholder:text-muted-foreground/60"
           />
           <button
             onClick={() => handleSearch()}

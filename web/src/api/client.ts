@@ -201,7 +201,6 @@ export interface GamePrediction {
   opponent: string;
   phase: "regular" | "playoffs";
   summary: string;
-  situational_reasoning?: string | null;
   role_pattern: RolePattern;
   blowout_risk: BlowoutRisk;
   minutes_flag: MinutesFlag;
@@ -604,7 +603,7 @@ export const api = {
   getPlayByPlay: (gameId: string) =>
     request<PlayByPlayEvent[]>(`/api/events/${gameId}`),
 
-  predictGame: (body: { player_id: string; opponent: string; without_teammate_ids?: string[]; season?: string; is_home?: boolean; spread?: number; series_context?: string }) =>
+  predictGame: (body: { player_id: string; opponent: string; without_teammate_ids?: string[]; season?: string; is_home?: boolean; spread?: number }) =>
     request<GamePrediction>("/api/bets/predict", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

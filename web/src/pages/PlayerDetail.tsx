@@ -1,5 +1,4 @@
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
-import { useAuth } from "@/contexts/AuthContext";
 import { useParams, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, TrendingUp, TrendingDown, Minus, ChevronDown, ChevronUp, ChevronsUpDown } from "lucide-react";
 import { api } from "../api/client";
@@ -236,7 +235,6 @@ function GameLogTable({ games }: { games: GameLog[] }) {
 
 
 export default function PlayerDetail() {
-  const { isPremium } = useAuth();
   const { weight: modelWeight } = useModelChoice();
   const { playerId } = useParams<{ playerId: string }>();
   const location = useLocation();
@@ -267,7 +265,6 @@ export default function PlayerDetail() {
   const [predicting, setPredicting] = useState(false);
   const [missingTeammates, setMissingTeammates] = useState<{ id: string; full_name: string }[]>([]);
   const [isHome, setIsHome] = useState<boolean | null>(null);
-  const [seriesContext, setSeriesContext] = useState("");
   const [ppLines, setPpLines] = useState<Record<string, number> | null>(null);
   const [ppQuotes, setPpQuotes] = useState<Record<string, KalshiQuote[]> | null>(null);
   const [ppGameState, setPpGameState] = useState<"pre" | "in" | "post" | null>(null);
@@ -345,7 +342,6 @@ export default function PlayerDetail() {
         opponent: opponent.display_name,
         without_teammate_ids: missingTeammates.length > 0 ? missingTeammates.map(t => t.id) : undefined,
         is_home: isHome ?? undefined,
-        series_context: seriesContext.trim() || undefined,
       }),
       api.getKalshi(playerId, playerName).catch(() => ({ lines: {}, quotes: {}, urls: {}, season_games: [], game_state: null, status: "unavailable" as const })),
     ]).then(([pred, pp]) => {
@@ -358,7 +354,7 @@ export default function PlayerDetail() {
       setPpStatus(pp.status);
       setPredicting(false);
     });
-  }, [playerId, opponent, missingTeammates, isHome, playerName, seriesContext]);
+  }, [playerId, opponent, missingTeammates, isHome, playerName]);
 
   // Pre-fill opponent + home/away when navigated from GameRoster
   useEffect(() => {
@@ -385,10 +381,10 @@ export default function PlayerDetail() {
 
 
   return (
-    <div className="py-6 space-y-6">
+    <div className="pb-6 sm:py-6 space-y-6">
       {/* Header */}
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={() => navigate(-1)} className="gap-1">
+        <Button variant="ghost" size="sm" onClick={() => navigate(-1)} className="gap-1 -ml-3 sm:ml-0">
           <ArrowLeft className="h-4 w-4" /> Back
         </Button>
       </div>
@@ -436,7 +432,7 @@ export default function PlayerDetail() {
               setOpponent(teams.find((t) => t.abbreviation === val) ?? null);
               setPrediction(null);
             }}>
-              <SelectTrigger className="w-56"><SelectValue placeholder="Opponent team…" /></SelectTrigger>
+              <SelectTrigger className="w-full sm:w-56"><SelectValue placeholder="Opponent team…" /></SelectTrigger>
               <SelectContent>
                 {teams.map((t) => <SelectItem key={t.abbreviation} value={t.abbreviation}>{t.display_name}</SelectItem>)}
               </SelectContent>
@@ -463,13 +459,13 @@ export default function PlayerDetail() {
                         className={cn(
                           "inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium border transition-colors",
                           added
-                            ? "bg-destructive/10 text-destructive border-destructive/30"
+                            ? "bg-destructive/10 text-red-600 dark:text-red-400 border-destructive/30"
                             : "bg-muted text-muted-foreground border-border hover:text-foreground",
                           p.status === "Out" ? "border-dashed" : ""
                         )}
                       >
                         {p.short_name}
-                        <span className={cn("text-[10px]", p.status === "Out" ? "text-destructive" : "text-amber-500")}>
+                        <span className={cn("text-[10px]", p.status === "Out" ? "text-red-600 dark:text-red-400" : "text-amber-500")}>
                           {p.status === "Out" ? "OUT" : "DTD"}
                         </span>
                       </button>
@@ -484,7 +480,7 @@ export default function PlayerDetail() {
                   setPrediction(null);
                 }
               }}>
-                <SelectTrigger className="w-56">
+                <SelectTrigger className="w-full sm:w-56">
                   <SelectValue placeholder="Add missing teammate…" />
                 </SelectTrigger>
                 <SelectContent>
@@ -527,19 +523,6 @@ export default function PlayerDetail() {
 
           {opponent && (
             <>
-              {isPremium && (
-                <div className="flex flex-col gap-1.5">
-                  <input
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    placeholder="Game context for AI reasoning (e.g. 2nd night of a back-to-back, or Series tied 1-1)"
-                    defaultValue={seriesContext}
-                    onBlur={e => setSeriesContext(e.target.value)}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Optional — adds situational reasoning from Claude on top of the formula.
-                  </p>
-                </div>
-              )}
               <Button
                 onClick={runPredict}
                 disabled={predicting}
@@ -551,7 +534,7 @@ export default function PlayerDetail() {
               {prediction && (
                 <div className="space-y-4">
                   <Card>
-                    <CardHeader className="pb-2">
+                    <CardHeader className="pb-2 px-3 sm:px-6">
                       <CardTitle className="text-base">
                         {playerName} vs {opponent.display_name}
                         {woLabel && <span className="text-muted-foreground font-normal text-sm ml-2">without {woLabel}</span>}
@@ -565,7 +548,7 @@ export default function PlayerDetail() {
                         def poss: {prediction.sample_sizes.def_poss}
                       </p>
                     </CardHeader>
-                    <CardContent>
+                    <CardContent className="px-3 sm:px-6">
                       {ppStatus === "unavailable" && (
                         <div className="mb-4 rounded-lg border border-yellow-300 bg-yellow-50 dark:bg-yellow-950/40 dark:border-yellow-800 px-4 py-3 text-sm text-yellow-800 dark:text-yellow-300">
                           Kalshi lines unavailable — couldn't reach Kalshi. Try again in a few minutes. You can still enter lines manually below.
@@ -635,13 +618,6 @@ export default function PlayerDetail() {
                       {prediction.summary && (
                         <div className="mb-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-foreground leading-relaxed">
                           {prediction.summary}
-                        </div>
-                      )}
-
-                      {prediction.situational_reasoning && (
-                        <div className="mb-4 rounded-lg border border-violet-300 bg-violet-50 dark:bg-violet-950/40 dark:border-violet-700 px-4 py-3 text-sm text-foreground leading-relaxed space-y-1">
-                          <p className="text-xs font-semibold text-violet-600 dark:text-violet-400 mb-1.5">Claude's situational read</p>
-                          {prediction.situational_reasoning}
                         </div>
                       )}
 
@@ -769,7 +745,7 @@ export default function PlayerDetail() {
                       */}
 
 
-                      <div ref={predScrollRef} className="rounded-lg border table-scroll">
+                      <div ref={predScrollRef} className="rounded-lg border table-scroll [&_td]:px-2 [&_th]:px-2 sm:[&_td]:px-4 sm:[&_th]:px-4">
                         <Table>
                           <TableHeader>
                             <TableRow className="bg-muted/50">
@@ -788,7 +764,7 @@ export default function PlayerDetail() {
                                 ...(prediction.phase === "regular" ? [["position_def_adj","Pos Def"] as [string,string]] : []),
                                 ...(isHome !== null ? [["location_avg", isHome ? "Home" : "Away"] as [string,string]] : []),
                               ] as [string,string][]).map(([key, label]) => (
-                                <SortableHead key={key} label={label} sortKey={key} sort={predSort} onSort={togglePredSort} className="text-xs uppercase tracking-wider" />
+                                <SortableHead key={key} label={label} sortKey={key} sort={predSort} onSort={togglePredSort} className={cn("text-xs uppercase tracking-wider", key === "_prop" && "sticky left-0 z-10 sm:static bg-[color-mix(in_srgb,var(--color-muted)_50%,var(--color-background))]")} />
                               ))}
                             </TableRow>
                           </TableHeader>
@@ -801,7 +777,7 @@ export default function PlayerDetail() {
                               const hasDefAdj = row.defender_adj !== null && row.defender_adj !== 0;
                               return (
                                 <TableRow key={p} className="hover:bg-muted/30">
-                                  <TableCell className="font-semibold">{p}</TableCell>
+                                  <TableCell className="font-semibold sticky left-0 z-10 sm:static bg-background">{p}</TableCell>
                                   <TableCell>
                                     <span className={cn("font-bold text-base", diff > 0.5 ? "text-emerald-500" : diff < -0.5 ? "text-red-500" : "")}>
                                       {row.expected}
@@ -918,7 +894,7 @@ export default function PlayerDetail() {
                               const edge = projected !== null && ppLine !== null ? parseFloat((projected - ppLine).toFixed(1)) : null;
                               return (
                                 <TableRow key={label} className="hover:bg-muted/30 bg-muted/10">
-                                  <TableCell className="font-semibold text-primary">{label}</TableCell>
+                                  <TableCell className="font-semibold text-primary sticky left-0 z-10 sm:static bg-[color-mix(in_srgb,var(--color-muted)_10%,var(--color-background))]">{label}</TableCell>
                                   <TableCell>
                                     {projected !== null ? <span className="font-bold text-base">{projected}</span> : "—"}
                                   </TableCell>

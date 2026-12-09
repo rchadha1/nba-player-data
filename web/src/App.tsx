@@ -18,7 +18,7 @@ function NavBar() {
   const { user, signOut } = useAuth();
   const model = useModelChoice();
   return (
-    <nav className="flex gap-4 mb-6 border-b pb-3 items-center">
+    <nav className="flex flex-wrap gap-x-4 gap-y-2 mb-6 border-b pb-3 items-center">
       <NavLink to="/" end className={({ isActive }) => isActive ? "text-sm md:text-base font-semibold" : "text-sm md:text-base text-muted-foreground hover:text-foreground"}>
         Players
       </NavLink>
@@ -29,13 +29,13 @@ function NavBar() {
         <div className="flex rounded border border-border overflow-hidden text-xs" title="Blend = 90% model, 10% Kalshi's price">
           {(["original", "blend"] as const).map((c) => (
             <button key={c} onClick={() => model.set(c)}
-              className={model.choice === c ? "px-2 py-1 bg-primary text-primary-foreground font-semibold" : "px-2 py-1 text-muted-foreground hover:text-foreground"}>
+              className={model.choice === c ? "whitespace-nowrap px-2 py-1 bg-primary text-primary-foreground font-semibold" : "whitespace-nowrap px-2 py-1 text-muted-foreground hover:text-foreground"}>
               {c === "original" ? "Original" : "Blend"}
             </button>
           ))}
         </div>
-        <span className="text-xs md:text-sm text-muted-foreground">{user?.email}</span>
-        <button onClick={signOut} className="text-xs md:text-sm text-muted-foreground hover:text-foreground underline">
+        <span className="hidden sm:inline text-xs md:text-sm text-muted-foreground">{user?.email}</span>
+        <button onClick={signOut} className="whitespace-nowrap text-xs md:text-sm text-muted-foreground hover:text-foreground underline">
           Sign out
         </button>
       </div>
