@@ -66,53 +66,71 @@ export function EditPickModal({ pick, onClose, onSaved }: Props) {
         </div>
 
         <form onSubmit={handleSubmit} className="px-5 py-4 grid grid-cols-2 gap-2 overflow-y-auto">
-          <input className={cn(inp, "col-span-2")} placeholder="Player name" value={form.player_name}
-            onChange={e => setForm(f => ({ ...f, player_name: e.target.value }))} />
+          <Field label="Player" wide>
+            <input className={inp} placeholder="Player name" value={form.player_name}
+              onChange={e => setForm(f => ({ ...f, player_name: e.target.value }))} />
+          </Field>
 
-          <select className={sel} value={form.prop}
-            onChange={e => setForm(f => ({ ...f, prop: e.target.value }))}>
-            {PROPS.map(p => <option key={p} value={p}>{p}</option>)}
-          </select>
+          <Field label="Stat">
+            <select className={sel} value={form.prop}
+              onChange={e => setForm(f => ({ ...f, prop: e.target.value }))}>
+              {PROPS.map(p => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </Field>
 
-          <input className={inp} type="number" placeholder="Line" step="0.5" value={form.line}
-            onChange={e => setForm(f => ({ ...f, line: e.target.value }))} />
+          <Field label="Line">
+            <input className={inp} type="number" placeholder="Line" step="0.5" value={form.line}
+              onChange={e => setForm(f => ({ ...f, line: e.target.value }))} />
+          </Field>
 
-          <select className={sel} value={form.pick_dir}
-            onChange={e => setForm(f => ({ ...f, pick_dir: e.target.value as "OVER" | "UNDER" }))}>
-            <option value="OVER">OVER</option>
-            <option value="UNDER">UNDER</option>
-          </select>
+          <Field label="Side">
+            <select className={sel} value={form.pick_dir}
+              onChange={e => setForm(f => ({ ...f, pick_dir: e.target.value as "OVER" | "UNDER" }))}>
+              <option value="OVER">OVER</option>
+              <option value="UNDER">UNDER</option>
+            </select>
+          </Field>
 
-          <select className={sel} value={form.line_type}
-            onChange={e => setForm(f => ({ ...f, line_type: e.target.value as "standard" | "goblin" | "demon" }))}>
-            <option value="standard">Standard</option>
-            <option value="goblin">Goblin</option>
-            <option value="demon">Demon</option>
-          </select>
+          <Field label="Line type">
+            <select className={sel} value={form.line_type}
+              onChange={e => setForm(f => ({ ...f, line_type: e.target.value as "standard" | "goblin" | "demon" }))}>
+              <option value="standard">Standard</option>
+              <option value="goblin">Goblin</option>
+              <option value="demon">Demon</option>
+            </select>
+          </Field>
 
-          <select className={sel} value={form.grade}
-            onChange={e => setForm(f => ({ ...f, grade: e.target.value as "STRONG" | "SOLID" | "LEAN" | "SKIP" | "" }))}>
-            <option value="">Grade</option>
-            <option value="STRONG">STRONG</option>
-            <option value="SOLID">SOLID</option>
-            <option value="LEAN">LEAN</option>
-            <option value="SKIP">SKIP</option>
-          </select>
+          <Field label="Grade">
+            <select className={sel} value={form.grade}
+              onChange={e => setForm(f => ({ ...f, grade: e.target.value as "STRONG" | "SOLID" | "LEAN" | "SKIP" | "" }))}>
+              <option value="">Grade</option>
+              <option value="STRONG">STRONG</option>
+              <option value="SOLID">SOLID</option>
+              <option value="LEAN">LEAN</option>
+              <option value="SKIP">SKIP</option>
+            </select>
+          </Field>
 
-          <select className={sel} value={form.result}
-            onChange={e => setForm(f => ({ ...f, result: e.target.value as BetResult | "" }))}>
-            <option value="">Result</option>
-            <option value="WIN">WIN</option>
-            <option value="LOSS">LOSS</option>
-            <option value="PUSH">PUSH</option>
-            <option value="VOID">VOID</option>
-          </select>
+          <Field label="Result">
+            <select className={sel} value={form.result}
+              onChange={e => setForm(f => ({ ...f, result: e.target.value as BetResult | "" }))}>
+              <option value="">Result</option>
+              <option value="WIN">WIN</option>
+              <option value="LOSS">LOSS</option>
+              <option value="PUSH">PUSH</option>
+              <option value="VOID">VOID</option>
+            </select>
+          </Field>
 
-          <input className={inp} type="number" placeholder="Actual value" step="0.1" value={form.actual_value}
-            onChange={e => setForm(f => ({ ...f, actual_value: e.target.value }))} />
+          <Field label="Actual value" wide>
+            <input className={inp} type="number" placeholder="Actual value" step="0.1" value={form.actual_value}
+              onChange={e => setForm(f => ({ ...f, actual_value: e.target.value }))} />
+          </Field>
 
-          <input className={cn(inp, "col-span-2")} placeholder="Notes (opt)" value={form.notes}
-            onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
+          <Field label="Notes" wide>
+            <input className={inp} placeholder="Notes (opt)" value={form.notes}
+              onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
+          </Field>
 
           <Button type="submit" disabled={saving} className="col-span-2 mt-1">
             {saving ? "Saving…" : "Save Changes"}
@@ -120,5 +138,14 @@ export function EditPickModal({ pick, onClose, onSaved }: Props) {
         </form>
       </div>
     </div>
+  );
+}
+
+function Field({ label, wide, children }: { label: string; wide?: boolean; children: React.ReactNode }) {
+  return (
+    <label className={cn("flex flex-col gap-1", wide && "col-span-2")}>
+      <span className="text-xs text-muted-foreground">{label}</span>
+      {children}
+    </label>
   );
 }
