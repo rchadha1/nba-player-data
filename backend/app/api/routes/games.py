@@ -7,11 +7,13 @@ from typing import Optional
 from fastapi import APIRouter, Depends
 from fastapi import HTTPException
 from app.core.auth import get_optional_user
+from app.core.config import settings
 from app.services.betting_service import predict_game_performance
 from app.services.box_score_service import get_season_games
 from app.services import nba_service
 from app.services.pick_log_service import record_picks
 from app.services.kalshi_snapshot_service import snapshot_kalshi_quotes
+from app.services.polymarket_service import record_in_background
 from app.services.nba_service import (
     get_play_by_play, get_today_games, get_game_roster, get_playoff_games, get_kalshi_quotes, kalshi_lines_from_quotes,
     get_kalshi_urls, get_scoreboard, game_state, _get, ESPN_SITE,
@@ -171,6 +173,8 @@ def start_edges_warm_loop() -> None:
                 today_et = (datetime.now(timezone.utc) - timedelta(hours=5)).date()
                 board = get_scoreboard(today_et.strftime("%Y%m%d"))
                 pre = [ev for ev in board.get("events", []) if game_state(ev) == "pre"]
+                if pre and settings.polymarket_enabled:
+                    record_in_background(len(pre))
                 t0, logged = time.time(), 0
                 for ev in pre:
                     result = _compute_edges(ev["id"])

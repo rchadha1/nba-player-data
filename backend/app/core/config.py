@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     cors_origins: List[str] = ["http://localhost:5173", "http://localhost:8081", "https://nbapd.vercel.app", "https://nba-player-data.vercel.app"]
     anthropic_api_key: str = ""
     auto_settle_emails: str = ""           # accounts whose Kalshi bets settle automatically, comma-separated; * = everyone; empty = off
+    polymarket_enabled: bool = False       # record Polymarket prices in the background (set in Railway only)
 
     class Config:
         env_file = ".env"

@@ -159,6 +159,26 @@ CREATE TABLE IF NOT EXISTS public.kalshi_quotes (
 
 ALTER TABLE public.kalshi_quotes ENABLE ROW LEVEL SECURITY;
 
+-- ─── Polymarket Quotes ───────────────────────────────────────────────────────
+-- Last pregame quote per Polymarket player prop (polymarket_service.py), to compare with
+-- kalshi_quotes: same game_date, player, stat and strike.
+CREATE TABLE IF NOT EXISTS public.polymarket_quotes (
+  slug         TEXT        PRIMARY KEY,     -- e.g. astatc-nba-sa-bos-2026-12-11-pts-jaytat-gte10
+  event_slug   TEXT        NOT NULL,        -- e.g. nba-sa-bos-2026-12-11
+  game_date    DATE        NOT NULL,        -- US Eastern date
+  tip_time     TIMESTAMPTZ NOT NULL,        -- Polymarket's start time
+  player_name  TEXT        NOT NULL,
+  stat         TEXT        NOT NULL,        -- PTS / REB / ... / PTS+REB+AST
+  strike       REAL        NOT NULL,        -- YES pays if stat > strike
+  yes_bid      REAL,                        -- 0 = none
+  yes_ask      REAL,                        -- 0 = none
+  no_tradable  BOOLEAN     NOT NULL,        -- false: Polymarket doesn't offer the No side
+  fee_rate     REAL        NOT NULL,        -- taker fee = fee_rate x price x (1 - price)
+  captured_at  TIMESTAMPTZ NOT NULL
+);
+
+ALTER TABLE public.polymarket_quotes ENABLE ROW LEVEL SECURITY;
+
 -- ─── Model Picks ──────────────────────────────────────────────────────────────
 -- The app's grade for every player prop before each game (pick_log_service.py), for the
 -- money test. final_* = last check before tip-off; best_* = highest grade reached that day.
