@@ -25,7 +25,7 @@ from app.db import get_conn, execute, fetchall
 from app.services.box_score_service import sync_box_scores
 from app.services.nba_service import _KALSHI_SERIES, _kalshi_get, _normalize_name
 
-_STAT_COL = {"PTS": "pts", "REB": "reb", "AST": "ast", "3PT": "fg3m", "STL": "stl", "BLK": "blk", "FTM": "ftm"}
+_STAT_COL = {"PTS": "pts", "REB": "reb", "AST": "ast", "3PT": "fg3m", "STL": "stl", "BLK": "blk"}
 _TICKERS_PER_REQUEST = 50
 
 

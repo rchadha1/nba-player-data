@@ -89,7 +89,7 @@ async def headshot(player_id: str):
 
 
 @router.get("/{player_id}/kalshi")
-async def kalshi(player_id: str, player_name: str):
+def kalshi(player_id: str, player_name: str):
     """Returns {lines, quotes, urls, season_games, game_state, status} — status is 'ok' (may be
     empty if the player has no open markets) or 'unavailable' (Kalshi couldn't be reached).
     quotes are what bets are graded on; lines are a reference only; urls are the kalshi.com

@@ -1725,11 +1725,7 @@ _KALSHI_SERIES = {
     "KXNBA3PT": "3PT",
     "KXNBABLK": "BLK",
     "KXNBASTL": "STL",
-    "KXNBAFTM": "FTM",
     "KXNBAPRA": "PTS+REB+AST",
-    "KXNBAPR": "PTS+REB",
-    "KXNBAPA": "PTS+AST",
-    "KXNBARA": "AST+REB",
 }
 
 
@@ -1780,6 +1776,7 @@ def _kalshi_get(params: dict) -> dict:
     return resp.json()
 
 
+_KALSHI_REQUEST_GAP_S = 1  # after each download request: sent back to back, the later ones got 429s
 _kalshi_download_cache: tuple = (0.0, [])   # (fetched_at, [(stat, market)])
 _kalshi_download_lock = threading.Lock()
 
@@ -1797,6 +1794,7 @@ def _kalshi_markets() -> tuple[float, list]:
             while True:
                 data = _kalshi_get({"series_ticker": series, "status": "open", "limit": 1000, "cursor": cursor})
                 markets += [(stat, m) for m in data.get("markets", [])]
+                time.sleep(_KALSHI_REQUEST_GAP_S)
                 cursor = data.get("cursor") or ""
                 if not cursor:
                     break
