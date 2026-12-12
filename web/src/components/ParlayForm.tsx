@@ -3,29 +3,13 @@ import { api } from "@/api/client";
 import type { BetPick } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import type { BetEvaluation } from "@/lib/betEvaluator";
+import { defaultName, tickerDate } from "@/lib/parlayNames";
 import { betKey } from "@/lib/savedBets";
 
 const field = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
-const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-
-/** "2026-12-01" from KXNBAPTS-26DEC01LACPHX-…, so auto-settle looks up the right game. */
-function tickerDate(ticker?: string | null): string | null {
-  const m = ticker?.match(/^[A-Z0-9]+-(\d{2})([A-Z]{3})(\d{2})/);
-  const month = m ? MONTHS.indexOf(m[2]) + 1 : 0;
-  return m && month ? `20${m[1]}-${String(month).padStart(2, "0")}-${m[3]}` : null;
-}
 
 function describe(prop: string, line: number, over: boolean): string {
   return over ? `${line + 0.5}+ ${prop}` : `Under ${line + 0.5} ${prop}`;
-}
-
-/** "Parlay 12/1", or "Parlay 12/1 #2" if that's taken. */
-function defaultName(taken: string[]): string {
-  const d = new Date();
-  const base = `Parlay ${d.getMonth() + 1}/${d.getDate()}`;
-  let name = base;
-  for (let i = 2; taken.includes(name.toLowerCase()); i++) name = `${base} #${i}`;
-  return name;
 }
 
 interface Props {

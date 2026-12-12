@@ -22,7 +22,7 @@ export interface BetEvaluation {
 
 /** kalshi.com page for the bet's game and stat, with the order panel pre-filled for this
  * contract and side (Kalshi's own op_* parameters, copied from its order URLs). */
-export function kalshiOrderUrl(pageUrl: string, bet: BetEvaluation): string {
+export function kalshiOrderUrl(pageUrl: string, bet: Pick<BetEvaluation, "ticker" | "side">): string {
   return `${pageUrl}?op_market_ticker=${bet.ticker}&op_order_side=${bet.side.toLowerCase()}&op_side=BUY&op_order_type=dollars`;
 }
 

@@ -1,0 +1,81 @@
+import type { SeasonGame, TonightEdges } from "@/api/client";
+
+// The parlay rule, fixed 2026-12-01 before any results and tracked with real bets since: low
+// lines the player almost always clears, one bet per game. Don't tune it without a new replay.
+const MIN_GAMES = 10;
+const MIN_SEASON_RATE = 0.8;
+const MIN_LAST_10 = 8;
+const MIN_MINUTES = 0.9;        // last 3 games' minutes vs the season average
+const ASK_MIN = 81, ASK_MAX = 90, MAX_GAP = 3;   // cents
+const PROPS = ["PTS", "REB", "AST", "3PT", "STL", "BLK", "PTS+REB+AST"];
+/** Kalshi prices a parlay below what its bets' prices multiply to; under this share, skip it. */
+export const MIN_PAYOUT_SHARE = 0.95;
+
+export interface ParlayLeg {
+  gameCode: string;    // the game in Kalshi's tickers, e.g. 26DEC12ATLPOR
+  gameLabel: string;
+  tipTime: string;
+  playerId: string;
+  playerName: string;
+  prop: string;
+  strike: number;      // 1.5 = "2+"
+  hits: number;
+  games: number;
+  last10: number;
+  bid: number;
+  ask: number;
+  ticker: string;
+  pageUrl?: string;    // the game and stat's page on kalshi.com
+}
+
+/** "26DEC12ATLPOR" from KXNBAREB-26DEC12ATLPOR-… (or a saved bet's link containing it). */
+export function gameCode(tickerOrUrl: string): string {
+  return tickerOrUrl.match(/KXNBA[A-Z0-9]+-(\d{2}[A-Z]{3}\d{2}[A-Z]+)/)?.[1] ?? "";
+}
+
+const cents = (price: number) => Math.round(price * 100);
+const stat = (g: SeasonGame, prop: string) => prop.split("+").reduce((sum, k) => sum + (g[k] ?? 0), 0);
+const average = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+
+/** The best bet from each game that hasn't tipped, best first. */
+export function parlayLegs(data: TonightEdges, skipGames: Set<string>, now: number): ParlayLeg[] {
+  const all: ParlayLeg[] = [];
+  for (const g of data.games) {
+    if (Date.parse(g.tip_time) <= now) continue;
+    for (const p of g.players) {
+      const games = p.season_games;
+      if (p.status !== "Active" || games.length < MIN_GAMES) continue;
+      const minutes = games.map((x) => x.MIN);
+      if (average(minutes.slice(-3)) < MIN_MINUTES * average(minutes)) continue;
+      for (const prop of PROPS) for (const q of p.quotes[prop] ?? []) {
+        const gap = cents(q.yes_ask) - cents(q.yes_bid);
+        if (q.yes_bid <= 0 || cents(q.yes_ask) < ASK_MIN || cents(q.yes_ask) > ASK_MAX || gap < 0 || gap > MAX_GAP) continue;
+        const hit = games.map((x) => stat(x, prop) > q.strike);
+        const hits = hit.filter(Boolean).length, last10 = hit.slice(-10).filter(Boolean).length;
+        if (hits / games.length < MIN_SEASON_RATE || last10 < MIN_LAST_10) continue;
+        all.push({
+          gameCode: gameCode(q.ticker), gameLabel: `${g.away_short} at ${g.home_short}`, tipTime: g.tip_time,
+          playerId: p.id, playerName: p.name, prop, strike: q.strike, hits, games: games.length, last10,
+          bid: q.yes_bid, ask: q.yes_ask, ticker: q.ticker, pageUrl: p.urls?.[prop],
+        });
+      }
+    }
+  }
+  const text = (x: ParlayLeg) => `${x.playerName} ${x.strike + 0.5}+ ${x.prop}`;
+  // Best season record, then last 10, then the smallest bid-ask gap in whole cents, then most games
+  all.sort((a, b) => b.hits / b.games - a.hits / a.games || b.last10 - a.last10
+    || (cents(a.ask) - cents(a.bid)) - (cents(b.ask) - cents(b.bid)) || b.games - a.games
+    || (text(a) < text(b) ? -1 : 1));
+  const used = new Set(skipGames);
+  return all.filter((x) => !used.has(x.gameCode) && used.add(x.gameCode));
+}
+
+/** Chance every bet hits by Kalshi's own prices (bid-ask midpoints multiplied). */
+export function parlayChance(legs: ParlayLeg[]): number {
+  return legs.reduce((p, x) => p * (x.bid + x.ask) / 2, 1);
+}
+
+/** The least a `stake`-dollar parlay should pay back to be worth placing. */
+export function minPayout(stake: number, chance: number): number {
+  return Math.ceil(MIN_PAYOUT_SHARE * stake / chance * 100 - 1e-6) / 100;
+}

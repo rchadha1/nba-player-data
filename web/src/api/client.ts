@@ -441,6 +441,15 @@ export interface BetPick {
   parlay_result?: BetResult | null;     // the whole parlay's result (listPicks only); null = pending
 }
 
+export interface CreatePickRequest {
+  game_date?: string; game_label?: string; player_id?: string; player_name: string;
+  prop: string; line: number; pick: "OVER" | "UNDER";
+  result?: BetResult; actual_value?: number;
+  line_type?: string; grade?: string; predicted_value?: number;
+  notes?: string; prediction_id?: number; kalshi_url?: string; polymarket_url?: string;
+  parlay?: string; new_parlay?: boolean;
+}
+
 export interface PickStats {
   total: number;
   wins: number;
@@ -513,7 +522,7 @@ export interface KalshiQuote {
   };
 }
 
-// One game this regular season: PTS, REB, AST, 3PT, STL, BLK, FTM
+// One game this regular season: PTS, REB, AST, 3PT, STL, BLK, FTM, MIN
 export type SeasonGame = Record<string, number>;
 
 export interface GameEdges {
@@ -536,7 +545,7 @@ export interface GameEdges {
 export interface TonightEdges {
   status: "ok" | "unavailable";
   games: (GameEdges & {
-    id: string; home_abbr: string; away_abbr: string; home_name: string; away_name: string;
+    id: string; tip_time: string; home_abbr: string; away_abbr: string; home_name: string; away_name: string;
     home_short: string; away_short: string;   // "Bulls"
   })[];
   prices_as_of?: number;   // unix seconds of the Kalshi board fetch
@@ -671,14 +680,12 @@ export const api = {
     request<PlayoffGame[]>("/api/games/playoff"),
 
   // ---------- Bet picks ----------
-  createPick: (body: {
-    game_date?: string; game_label?: string; player_id?: string; player_name: string;
-    prop: string; line: number; pick: "OVER" | "UNDER";
-    result?: BetResult; actual_value?: number;
-    line_type?: string; grade?: string; predicted_value?: number;
-    notes?: string; prediction_id?: number; kalshi_url?: string; polymarket_url?: string;
-    parlay?: string; new_parlay?: boolean;
-  }) => request<BetPick>("/api/picks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  createPick: (body: CreatePickRequest) =>
+    request<BetPick>("/api/picks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+
+  // Saves the whole parlay or, if anything fails, none of it
+  createParlay: (body: { name: string; picks: CreatePickRequest[] }) =>
+    request<BetPick[]>("/api/picks/parlay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
 
   listPicks: (params?: { player_id?: string; game_label?: string; result?: string }) => {
     const qs = new URLSearchParams(Object.entries(params ?? {}).filter(([,v]) => v != null) as [string,string][]).toString();
