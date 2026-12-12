@@ -148,7 +148,7 @@ function PlayerRow({
         <div className="min-w-0">
           <div className="font-medium text-sm truncate group-hover:text-primary transition-colors">{player.name}</div>
           {player.comment && (
-            <span className="text-[10px] text-muted-foreground truncate">{player.comment}</span>
+            <span className="block text-[10px] text-muted-foreground truncate">{player.comment}</span>
           )}
         </div>
       </button>
@@ -325,7 +325,7 @@ export default function GameRosterPage() {
       )}
 
       {!loading && !error && teams.length > 0 && (
-        <div className="flex gap-4">
+        <div className="flex flex-col sm:flex-row gap-6 sm:gap-4">
           {teams.map((team) => (
             <TeamColumn
               key={team.abbr}
