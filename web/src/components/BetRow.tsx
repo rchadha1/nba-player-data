@@ -84,9 +84,10 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
 
   return (
     <div className="px-4 py-3 flex flex-col gap-1.5">
-      <div className="flex flex-col sm:flex-row sm:items-start gap-2">
-        <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-          <div className="flex items-center gap-2 flex-wrap">
+      <div className="relative flex flex-col gap-2">
+        <div className="flex flex-col gap-0.5">
+          {/* The right padding leaves room for the buttons, which sit on this line on wider screens */}
+          <div className={`flex items-center gap-2 flex-wrap pr-7 ${pm ? "sm:pr-80" : "sm:pr-52"}`}>
             {live ? (
               <span className="text-xs font-bold px-2 py-0.5 rounded bg-muted text-muted-foreground">LIVE</span>
             ) : (
@@ -99,28 +100,29 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
             ) : (
               <span className="font-semibold text-sm">{playerName}</span>
             ))}
-            {subtitle && <span className="text-xs text-muted-foreground">· {subtitle}</span>}
           </div>
           <span className="font-semibold text-sm">
             {b.side === "YES" ? `${strike}+ ${stat}` : `Under ${strike} ${stat}`}
+            {subtitle && <span className="text-xs font-normal text-muted-foreground"> · {subtitle}</span>}
           </span>
           <span className="text-xs">
-            {pm && "Kalshi: "}${STAKE} pays <span className="font-semibold">${kalshiPayout(STAKE, b.price).toFixed(2)}</span> now
+            <span className="underline decoration-1 underline-offset-4 decoration-emerald-500/60">
+              {pm && "Kalshi: "}${STAKE} pays <span className="font-semibold">${kalshiPayout(STAKE, b.price).toFixed(2)}</span> now
+            </span>
             {!live && worthIt != null && (
               <span className="text-muted-foreground"> · still worth it down to ${kalshiPayout(STAKE, worthIt).toFixed(2)}</span>
             )}
           </span>
           {pm && (
             <span className="text-xs">
-              Polymarket: ${STAKE} pays about <span className="font-semibold">${pmPayout.toFixed(2)}</span>
+              <span className="underline decoration-1 underline-offset-4 decoration-blue-500/60">
+                Polymarket: ${STAKE} pays about <span className="font-semibold">${pmPayout.toFixed(2)}</span>
+              </span>
               {worthIt != null && pmPayout < kalshiPayout(STAKE, worthIt) && (
                 <span className="text-amber-600 dark:text-amber-400"> · too low, skip it there</span>
               )}
               <span className="text-muted-foreground">
-                {" "}· at {new Date(pm.asOf * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} ·{" "}
-                <a href={pm.url} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap underline underline-offset-2 hover:text-foreground">
-                  Open ↗
-                </a>
+                {" "}· at {new Date(pm.asOf * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
               </span>
             </span>
           )}
@@ -157,21 +159,32 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
             </p>
           )}
         </div>
-        <div className="shrink-0 flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 sm:absolute sm:top-0 sm:right-0">
           {kalshiUrl && (
             <a
               href={kalshiUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs font-semibold px-2.5 py-1 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              className="flex-auto sm:flex-none text-center whitespace-nowrap text-xs font-semibold px-1 sm:px-2.5 py-1 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             >
-              Bet on Kalshi ↗
+              Kalshi ↗
+            </a>
+          )}
+          {pm && (
+            <a
+              href={pm.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Opens the game on Polymarket. Find this bet under Player Props."
+              className="flex-auto sm:flex-none text-center whitespace-nowrap text-xs font-semibold px-1 sm:px-2.5 py-1 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            >
+              Polymarket ↗
             </a>
           )}
           <button
             onClick={onAdd}
             title={added ? "Already saved. Click to add it to a parlay." : undefined}
-            className={`text-xs font-semibold px-2.5 py-1 rounded border transition-colors ${
+            className={`flex-auto sm:flex-none text-center whitespace-nowrap text-xs font-semibold px-1 sm:px-2.5 py-1 rounded border transition-colors ${
               added
                 ? "border-emerald-500 text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40"
                 : "border-primary/40 text-primary hover:bg-primary hover:text-primary-foreground"
@@ -182,7 +195,7 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
           <button
             onClick={() => setExpanded((e) => !e)}
             aria-label={expanded ? "Hide details" : "Why this bet"}
-            className="text-xs px-1.5 py-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            className="absolute top-0 right-0 sm:static text-xs px-1.5 py-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
           >
             {expanded ? "▴" : "▾"}
           </button>
