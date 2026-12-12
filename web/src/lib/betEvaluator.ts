@@ -17,6 +17,7 @@ export interface BetEvaluation {
   warnings: string[];
   std_dev: number | null;
   ticker: string;           // Kalshi contract ticker
+  polymarket?: { price: number; feeRate: number; asOf: number; url: string };   // same bet there; not used for grading
 }
 
 /** kalshi.com page for the bet's game and stat, with the order panel pre-filled for this
@@ -124,6 +125,20 @@ function kalshiFee(price: number): number {
 export function kalshiPayout(stake: number, price: number): number {
   const fee = Math.ceil(0.07 * (stake / price) * price * (1 - price) * 100 - 1e-9) / 100;
   return (stake - fee) / price;
+}
+
+/** The same for Polymarket, which buys as many contracts as the stake covers including its fee
+ * (checked on its order panel 2026-12-11). New accounts pay a lower fee for their first 7 days. */
+export function polymarketPayout(stake: number, price: number, feeRate: number): number {
+  return stake / (price * (1 + feeRate * (1 - price)));
+}
+
+/** This side of the contract on Polymarket, or undefined if it can't be bought there. */
+function onPolymarket(q: KalshiQuote, side: "YES" | "NO"): BetEvaluation["polymarket"] {
+  const p = q.polymarket;
+  if (!p) return undefined;
+  const price = side === "YES" ? p.yes_ask : p.no_tradable && p.yes_bid > 0 ? 1 - p.yes_bid : 0;
+  return price > 0 && price < 1 ? { price, feeRate: p.fee_rate, asOf: p.as_of, url: p.url } : undefined;
 }
 
 /** Highest price at which a bet the model gives `prob` still grades at least LEAN — the
@@ -304,7 +319,7 @@ export function evaluateBets(
     results.push({
       prop, direction: best.direction, expected, line: best.strike, side: best.side, price: best.price,
       prob: best.prob, edge: best.edge, grade, confidence, warnings, std_dev: getStdDev(prop, prediction),
-      ticker: best.quote.ticker,
+      ticker: best.quote.ticker, polymarket: onPolymarket(best.quote, best.side),
     });
   }
 

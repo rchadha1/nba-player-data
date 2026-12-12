@@ -13,7 +13,7 @@ from app.services.box_score_service import get_season_games
 from app.services import nba_service
 from app.services.pick_log_service import record_picks
 from app.services.kalshi_snapshot_service import snapshot_kalshi_quotes
-from app.services.polymarket_service import record_in_background
+from app.services.polymarket_service import attach_polymarket, record_in_background
 from app.services.nba_service import (
     get_play_by_play, get_today_games, get_game_roster, get_playoff_games, get_kalshi_quotes, kalshi_lines_from_quotes,
     get_kalshi_urls, get_scoreboard, game_state, _get, ESPN_SITE,
@@ -201,6 +201,7 @@ def _with_quotes(result: dict, state: str) -> dict:
         quotes = get_kalshi_quotes(p["name"])
         if quotes is None:
             return {"status": "unavailable", "players": [], "failed": [], "game_state": state}
+        attach_polymarket(p["name"], quotes)
         players.append({**p, "quotes": quotes, "lines": kalshi_lines_from_quotes(quotes),
                         "urls": get_kalshi_urls(p["name"])})
     return {**result, "players": players, "game_state": state}

@@ -278,6 +278,9 @@ export default function Bets() {
               <div className="text-xs text-muted-foreground mt-1">
                 {stats.wins}W / {stats.losses}L{stats.voids > 0 ? ` · ${stats.voids} void` : ""}
               </div>
+              {stats.by_site?.Polymarket && Object.entries(stats.by_site).map(([s, r]) => (
+                <div key={s} className="text-xs text-muted-foreground">{s} {r.wins}W / {r.losses}L</div>
+              ))}
             </CardContent>
           </Card>
           <Card>
@@ -604,6 +607,9 @@ function PickTable({ picks, onEdit, onDelete, onAnalyze }: {
                         {pick.line_type}
                       </span>
                     )}
+                    {pick.polymarket_url && (
+                      <span className="text-xs px-1.5 py-0.5 rounded border border-border font-semibold">Polymarket</span>
+                    )}
                     <span className="font-semibold text-sm">{pick.player_name}</span>
                     <span className="text-sm">{pick.pick} {pick.line} {pick.prop}</span>
                     <span className={cn("text-sm ml-auto", resultColor(pick.result))}>
@@ -618,6 +624,12 @@ function PickTable({ picks, onEdit, onDelete, onAnalyze }: {
                       <a href={pick.kalshi_url} target="_blank" rel="noopener noreferrer"
                         className="text-xs text-primary hover:underline underline-offset-2">
                         Open on Kalshi ↗
+                      </a>
+                    )}
+                    {pick.polymarket_url && (
+                      <a href={pick.polymarket_url} target="_blank" rel="noopener noreferrer"
+                        className="text-xs text-primary hover:underline underline-offset-2">
+                        Open on Polymarket ↗
                       </a>
                     )}
                     <button onClick={() => onEdit(pick)}

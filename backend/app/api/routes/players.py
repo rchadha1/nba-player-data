@@ -8,6 +8,7 @@ from app.services.nba_service import (
     get_team_defensive_matchup,
     get_game_matchups, CURRENT_SEASON,
 )
+from app.services.polymarket_service import attach_polymarket
 
 router = APIRouter()
 
@@ -98,6 +99,7 @@ def kalshi(player_id: str, player_name: str):
     quotes = get_kalshi_quotes(player_name)
     if quotes is None:
         return {"lines": {}, "quotes": {}, "urls": {}, "season_games": [], "game_state": None, "status": "unavailable"}
+    attach_polymarket(player_name, quotes)
     try:
         state = get_kalshi_game_state(player_name) if quotes else None
     except Exception as e:

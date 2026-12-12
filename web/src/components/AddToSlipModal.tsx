@@ -50,9 +50,11 @@ export function AddToSlipModal({ bet, playerId, playerName, kalshiUrl, gameId, o
   const [rosterLoading, setRosterLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const { choice: model } = useModelChoice();
-  // Record the exact Kalshi contract and price, so saved picks can be checked against what was
+  // Record the exact contract, site and price, so saved picks can be checked against what was
   // paid, and which model graded it (no tag = Original)
-  const kalshiNote = `Kalshi ${bet.side === "YES" ? `YES ${bet.prop} ${bet.line + 0.5}+` : `UNDER ${bet.line + 0.5} ${bet.prop} (NO)`} @ ${Math.round(bet.price * 100)}¢${model === "blend" ? " · Blend" : ""}`;
+  const betNote = (siteName: string, price: number) => `${siteName} ${bet.side === "YES" ? `YES ${bet.prop} ${bet.line + 0.5}+` : `UNDER ${bet.line + 0.5} ${bet.prop} (NO)`} @ ${Math.round(price * 100)}¢${model === "blend" ? " · Blend" : ""}`;
+  const kalshiNote = betNote("Kalshi", bet.price);
+  const [site, setSite] = useState<"Kalshi" | "Polymarket">("Kalshi");   // straight bets only; parlays are Kalshi's
 
   const [form, setForm] = useState({
     game_date:    todayStr(),
@@ -145,7 +147,7 @@ export function AddToSlipModal({ bet, playerId, playerName, kalshiUrl, gameId, o
         actual_value:    form.actual_value ? parseFloat(form.actual_value) : undefined,
         predicted_value: bet.expected,
         notes:           form.notes        || undefined,
-        kalshi_url:      kalshiUrl,
+        ...(site === "Polymarket" ? { polymarket_url: bet.polymarket?.url } : { kalshi_url: kalshiUrl }),
       });
       onAdded();
       onClose();
@@ -205,6 +207,26 @@ export function AddToSlipModal({ bet, playerId, playerName, kalshiUrl, gameId, o
             <p className="col-span-2 text-xs text-amber-600 dark:text-amber-400">
               You already saved a straight {bet.prop} bet on {playerName} today. Saving this will add another one.
             </p>
+          )}
+
+          {bet.polymarket && (
+            <div className="col-span-2 flex rounded-md border border-input overflow-hidden text-sm">
+              {([["Kalshi", bet.price], ["Polymarket", bet.polymarket.price]] as const).map(([s, price]) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => { setSite(s); setForm(f => ({ ...f, notes: betNote(s, price) })); }}
+                  className={cn(
+                    "flex-1 py-1.5 font-medium transition-colors",
+                    site === s
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-background text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {s} {Math.round(price * 100)}¢
+                </button>
+              ))}
+            </div>
           )}
 
           <div className="col-span-2 flex rounded-md border border-input overflow-hidden text-sm">

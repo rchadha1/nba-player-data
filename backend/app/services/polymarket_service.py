@@ -1,6 +1,6 @@
 """
-Records the last pregame quote for every Polymarket NBA player prop in polymarket_quotes, to
-compare its prices with Kalshi's. Nothing in the app shows or grades on these prices yet.
+Records the last pregame quote for every Polymarket NBA player prop in polymarket_quotes, and
+shows those prices next to Kalshi's on the same contract. Bets are still graded on Kalshi only.
 
 Runs after each Kalshi price download while a game today hasn't tipped, only if
 POLYMARKET_ENABLED is set. Each run sends one request for the game list plus one per game that
@@ -14,7 +14,8 @@ from datetime import datetime, timedelta, timezone
 import requests
 from psycopg2.extras import execute_values
 
-from app.db import get_conn
+from app.db import get_conn, fetchall
+from app.services.nba_service import _match_kalshi_name, _normalize_name
 
 _BASE = "https://gateway.polymarket.us"
 _REQUEST_GAP_S = 2
@@ -114,3 +115,40 @@ def record_in_background(expected_games: int) -> None:
         finally:
             _run_lock.release()
     threading.Thread(target=run, daemon=True).start()
+
+
+_SHOW_MAX_AGE = timedelta(minutes=30)   # two missed runs: hide the prices rather than show old ones
+_shown_cache: tuple = (0.0, {})         # (read_at, {normalized name: {(stat, strike): quote}})
+
+
+def _current_quotes() -> dict:
+    """Recent quotes for games that haven't tipped, read from the database at most once a minute."""
+    global _shown_cache
+    if time.time() - _shown_cache[0] < 60:
+        return _shown_cache[1]
+    now = datetime.now(timezone.utc)
+    quotes: dict = {}
+    try:
+        with get_conn() as conn:
+            rows = fetchall(conn, "SELECT * FROM polymarket_quotes WHERE tip_time > ? AND captured_at > ?",
+                            (now, now - _SHOW_MAX_AGE))
+        for r in rows:
+            quotes.setdefault(_normalize_name(r["player_name"]), {})[(r["stat"], r["strike"])] = {
+                "yes_bid": r["yes_bid"], "yes_ask": r["yes_ask"], "no_tradable": r["no_tradable"],
+                "fee_rate": r["fee_rate"], "as_of": r["captured_at"].timestamp(),
+                "url": f"https://polymarket.us/sports/nba/{r['event_slug']}",
+            }
+    except Exception as e:
+        print(f"[polymarket] couldn't read quotes: {type(e).__name__}: {e}")
+    _shown_cache = (time.time(), quotes)
+    return quotes
+
+
+def attach_polymarket(player_name: str, quotes: dict[str, list[dict]]) -> None:
+    """Adds "polymarket" to each of the player's Kalshi quotes that Polymarket also offers. Never sends a request."""
+    current = _current_quotes()
+    key = _match_kalshi_name(player_name, current)
+    for stat, ladder in quotes.items() if key else ():
+        for q in ladder:
+            if match := current[key].get((stat, q["strike"])):
+                q["polymarket"] = match

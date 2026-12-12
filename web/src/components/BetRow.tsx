@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { SeasonGame, TeammateShots } from "@/api/client";
-import { kalshiPayout, maxWorthItPrice, seasonRecord, TOP_PICK_GAP } from "@/lib/betEvaluator";
+import { kalshiPayout, maxWorthItPrice, polymarketPayout, seasonRecord, TOP_PICK_GAP } from "@/lib/betEvaluator";
 import type { BetEvaluation } from "@/lib/betEvaluator";
 
 const gradeStyle: Record<string, string> = {
@@ -78,11 +78,13 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
   const r = seasonRecord(seasonGames, b);
   const solidUp = !live && (b.grade === "SOLID" || b.grade === "STRONG");
   const backed = r.n > 0 && r.hits / r.n - b.price >= TOP_PICK_GAP;
+  const pm = live ? undefined : b.polymarket;
+  const pmPayout = pm ? polymarketPayout(STAKE, pm.price, pm.feeRate) : 0;
   const lineupNote = live ? null : teammateNote(teammateShots);
 
   return (
     <div className="px-4 py-3 flex flex-col gap-1.5">
-      <div className="flex items-start gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-start gap-2">
         <div className="flex-1 min-w-0 flex flex-col gap-0.5">
           <div className="flex items-center gap-2 flex-wrap">
             {live ? (
@@ -103,11 +105,25 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
             {b.side === "YES" ? `${strike}+ ${stat}` : `Under ${strike} ${stat}`}
           </span>
           <span className="text-xs">
-            ${STAKE} pays <span className="font-semibold">${kalshiPayout(STAKE, b.price).toFixed(2)}</span> now
+            {pm && "Kalshi: "}${STAKE} pays <span className="font-semibold">${kalshiPayout(STAKE, b.price).toFixed(2)}</span> now
             {!live && worthIt != null && (
               <span className="text-muted-foreground"> · still worth it down to ${kalshiPayout(STAKE, worthIt).toFixed(2)}</span>
             )}
           </span>
+          {pm && (
+            <span className="text-xs">
+              Polymarket: ${STAKE} pays about <span className="font-semibold">${pmPayout.toFixed(2)}</span>
+              {worthIt != null && pmPayout < kalshiPayout(STAKE, worthIt) && (
+                <span className="text-amber-600 dark:text-amber-400"> · too low, skip it there</span>
+              )}
+              <span className="text-muted-foreground">
+                {" "}· at {new Date(pm.asOf * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} ·{" "}
+                <a href={pm.url} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap underline underline-offset-2 hover:text-foreground">
+                  Open ↗
+                </a>
+              </span>
+            </span>
+          )}
           <span className="text-xs text-muted-foreground">
             {live ? "Pregame model" : "Our model"}: {howOften(b.prob)}
             {r.n > 0 && (
@@ -116,7 +132,7 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
           </span>
           {b.side === "NO" && (
             <span className="text-[11px] text-muted-foreground/80">
-              On Kalshi this shows as "No" on "{playerName}: {strike}+"
+              On {pm ? "both sites" : "Kalshi"} this shows as "No" on "{playerName}: {strike}+"
             </span>
           )}
           {/* kalshi.com hides some No buttons by a rule it doesn't publish; the order link then opens on Yes */}

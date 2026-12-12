@@ -121,6 +121,7 @@ def init_db():
                 notes           TEXT,
                 prediction_id   INTEGER,
                 kalshi_url      TEXT,
+                polymarket_url  TEXT,
                 parlay          TEXT
             )
         """)

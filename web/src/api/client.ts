@@ -436,6 +436,7 @@ export interface BetPick {
   notes: string | null;
   prediction_id: number | null;
   kalshi_url: string | null;
+  polymarket_url: string | null;        // set = a Polymarket bet
   parlay: string | null;                // name of the parlay this bet is in; null = straight bet
   parlay_result?: BetResult | null;     // the whole parlay's result (listPicks only); null = pending
 }
@@ -446,6 +447,7 @@ export interface PickStats {
   losses: number;
   voids: number;
   win_rate: number | null;
+  by_site?: Record<string, { wins: number; losses: number; total: number; win_rate: number | null }>;   // Kalshi / Polymarket
   by_prop: Record<string, { wins: number; losses: number; total: number; win_rate: number | null }>;
   by_grade: Record<string, { wins: number; losses: number; total: number; win_rate: number | null }>;
   by_line_type: Record<string, { wins: number; losses: number; total: number; win_rate: number | null }>;
@@ -503,6 +505,12 @@ export interface KalshiQuote {
   yes_bid: number;
   yes_ask: number;
   ticker: string;   // the contract, e.g. KXNBAPTS-26NOV19GSWMEM-GSWBPODZIEMSKI2-20
+  polymarket?: {    // the same contract on Polymarket, if it's offered there
+    yes_bid: number; yes_ask: number; no_tradable: boolean;
+    fee_rate: number;   // taker fee = fee_rate × price × (1 − price)
+    as_of: number;      // unix seconds
+    url: string;        // the game's page; Polymarket has no link to one prop
+  };
 }
 
 // One game this regular season: PTS, REB, AST, 3PT, STL, BLK, FTM
@@ -668,7 +676,7 @@ export const api = {
     prop: string; line: number; pick: "OVER" | "UNDER";
     result?: BetResult; actual_value?: number;
     line_type?: string; grade?: string; predicted_value?: number;
-    notes?: string; prediction_id?: number; kalshi_url?: string;
+    notes?: string; prediction_id?: number; kalshi_url?: string; polymarket_url?: string;
     parlay?: string; new_parlay?: boolean;
   }) => request<BetPick>("/api/picks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
 

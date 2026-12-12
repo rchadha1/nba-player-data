@@ -62,10 +62,12 @@ CREATE TABLE IF NOT EXISTS public.bet_picks (
   notes           TEXT,
   prediction_id   INTEGER,
   kalshi_url      TEXT,   -- kalshi.com page of the leg's market
+  polymarket_url  TEXT,   -- polymarket.us page of the game; set = a Polymarket bet
   parlay          TEXT    -- name of the user's parlay this bet is a leg of; NULL = straight bet
 );
 ALTER TABLE public.bet_picks ADD COLUMN IF NOT EXISTS kalshi_url TEXT;
 ALTER TABLE public.bet_picks ADD COLUMN IF NOT EXISTS parlay TEXT;
+ALTER TABLE public.bet_picks ADD COLUMN IF NOT EXISTS polymarket_url TEXT;
 
 ALTER TABLE public.bet_picks ENABLE ROW LEVEL SECURITY;
 

@@ -1,10 +1,13 @@
 """
-Fills in the result of pending Kalshi bets once their game is over.
+Fills in the result of pending Kalshi and Polymarket bets once their game is over.
 
-WIN / LOSS / VOID comes from Kalshi's own settlement of the exact contract in the bet's link
+Kalshi: WIN / LOSS / VOID comes from Kalshi's own settlement of the exact contract in the bet's link
 (a player who doesn't play settles as "scalar", recorded as VOID). The actual stat comes from
 box_scores: Kalshi can settle an over mid-game, as soon as the number is reached, so its value
 isn't always the final one. Waiting for the box score also means waiting for the final buzzer.
+
+Polymarket: settled from box_scores alone (it settles on the official box score), with no request
+to Polymarket. A player who didn't play is VOID, though Polymarket pays the last fair price.
 
 Only runs for accounts in AUTO_SETTLE_EMAILS ("*" = every account), and never touches a bet
 that already has a result.
@@ -16,7 +19,7 @@ import re
 import sys
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
@@ -58,18 +61,24 @@ def _box_scores(dates: set[str]) -> dict[tuple[str, str], dict]:
     hold NBA ids or ESPN ids depending on the page they were saved from."""
     with get_conn() as conn:
         rows = fetchall(conn, f"""
-            SELECT game_date, player_name, {", ".join(_STAT_COL.values())} FROM box_scores
+            SELECT game_date, player_name, min, {", ".join(_STAT_COL.values())} FROM box_scores
             WHERE game_date IN ({",".join("?" * len(dates))})
         """, [date.fromisoformat(d) for d in dates])
     return {(r["game_date"].isoformat(), _normalize_name(r["player_name"])): r for r in rows}
+
+
+def _account_filter(emails: list[str]) -> tuple[str, list[str]]:
+    """(SQL condition on profiles p, its params) for these accounts; "*" = every account."""
+    if "*" in emails:
+        return "", []
+    return f"LOWER(p.email) IN ({','.join('?' * len(emails))}) AND", emails
 
 
 def settle_pending_picks(emails: list[str], dry_run: bool = False) -> list[tuple]:
     """Settle these accounts' pending bets (["*"] = every account). Returns [(pick, result, actual value or None)]."""
     if not emails:
         return []
-    everyone = "*" in emails
-    accounts = "" if everyone else f"LOWER(p.email) IN ({','.join('?' * len(emails))}) AND"
+    accounts, account_params = _account_filter(emails)
     # US Eastern date: servers run on UTC, where tonight's games are already "tomorrow"
     today_et = (datetime.utcnow() - timedelta(hours=5)).date()
     with get_conn() as conn:
@@ -77,7 +86,7 @@ def settle_pending_picks(emails: list[str], dry_run: bool = False) -> list[tuple
             SELECT b.* FROM bet_picks b JOIN profiles p ON p.id = b.user_id
             WHERE {accounts} b.result IS NULL AND b.kalshi_url IS NOT NULL AND b.game_date <= ?
             ORDER BY b.game_date, b.id
-        """, [*([] if everyone else emails), today_et.isoformat()])
+        """, [*account_params, today_et.isoformat()])
 
     contracts = {p["id"]: _contract(p) for p in pending}
     pending = [p for p in pending if contracts[p["id"]]]
@@ -112,12 +121,75 @@ def settle_pending_picks(emails: list[str], dry_run: bool = False) -> list[tuple
             # Older than that, the name doesn't match the box score: save Kalshi's result alone
         settled.append((p, result, actual))
 
-    if settled and not dry_run:
-        with get_conn() as conn:
-            for p, result, actual in settled:
-                execute(conn, "UPDATE bet_picks SET result=?, actual_value=? WHERE id=? AND result IS NULL",
-                        (result, actual, p["id"]))
+    if not dry_run:
+        _save_results(settled)
     return settled
+
+
+def _save_results(settled: list[tuple]) -> None:
+    if not settled:
+        return
+    with get_conn() as conn:
+        for p, result, actual in settled:
+            execute(conn, "UPDATE bet_picks SET result=?, actual_value=? WHERE id=? AND result IS NULL",
+                    (result, actual, p["id"]))
+
+
+_GAME_LENGTH = timedelta(hours=2)   # no NBA game finishes sooner, so don't look for a box score before
+
+
+def settle_polymarket_picks(emails: list[str], dry_run: bool = False) -> list[tuple]:
+    """Settle these accounts' pending Polymarket bets from box_scores. Returns [(pick, result, actual value or None)]."""
+    if not emails:
+        return []
+    accounts, account_params = _account_filter(emails)
+    today_et = (datetime.utcnow() - timedelta(hours=5)).date()
+    with get_conn() as conn:
+        pending = fetchall(conn, f"""
+            SELECT b.*, (SELECT MAX(q.tip_time) FROM polymarket_quotes q
+                         WHERE b.polymarket_url LIKE '%%/' || q.event_slug) AS tip_time
+            FROM bet_picks b JOIN profiles p ON p.id = b.user_id
+            WHERE {accounts} b.result IS NULL AND b.polymarket_url IS NOT NULL AND b.game_date <= ?
+            ORDER BY b.game_date, b.id
+        """, [*account_params, today_et.isoformat()])
+    now = datetime.now(timezone.utc)
+    pending = [p for p in pending if p["tip_time"] and p["tip_time"] + _GAME_LENGTH < now
+               and all(s in _STAT_COL for s in p["prop"].split("+"))]
+    if not pending:
+        return []
+
+    dates = {p["game_date"] for p in pending}
+    box = _box_scores(dates)
+    key = lambda p: (p["game_date"], _normalize_name(p["player_name"]))
+    recent = (today_et - timedelta(days=1)).isoformat()   # a name that never matches mustn't re-sync forever
+    if not dry_run and any(key(p) not in box and p["game_date"] >= recent for p in pending):
+        sync_box_scores()   # the regular sync only runs every 6 hours
+        box = _box_scores(dates)
+
+    settled = []
+    for p in pending:
+        row = box.get(key(p))
+        if row and row["min"]:
+            actual = sum(float(row[_STAT_COL[s]]) for s in p["prop"].split("+"))
+            won = actual > p["line"] if p["pick"] == "OVER" else actual < p["line"]
+            settled.append((p, "WIN" if won else "LOSS", actual))
+        elif not row and date.fromisoformat(p["game_date"]) < today_et and _team_played_without(p):
+            settled.append((p, "VOID", None))
+        # Otherwise the box score isn't in yet, or the name doesn't match one: leave it pending
+    if not dry_run:
+        _save_results(settled)
+    return settled
+
+
+def _team_played_without(pick: dict) -> bool:
+    """Whether the player's latest team has a box score for the bet's date (which he isn't in)."""
+    day, name = date.fromisoformat(pick["game_date"]), _normalize_name(pick["player_name"])
+    with get_conn() as conn:
+        latest = fetchall(conn, "SELECT DISTINCT ON (player_id) player_name, team_abbr FROM box_scores "
+                                "WHERE game_date < ? ORDER BY player_id, game_date DESC", (day,))
+        teams = {r["team_abbr"] for r in latest if _normalize_name(r["player_name"]) == name}
+        return len(teams) == 1 and bool(fetchall(
+            conn, "SELECT 1 FROM box_scores WHERE game_date = ? AND team_abbr = ? LIMIT 1", (day, teams.pop())))
 
 
 def start_settle_loop(interval_minutes: float = 15) -> None:
@@ -133,11 +205,18 @@ def start_settle_loop(interval_minutes: float = 15) -> None:
                 print(f"[settle] settled {len(settle_pending_picks(emails))} bets")
             except Exception as e:
                 print(f"[settle] failed: {type(e).__name__}: {e}")
+            try:
+                settled = settle_polymarket_picks(emails)
+                if settled:
+                    print(f"[settle] settled {len(settled)} Polymarket bets")
+            except Exception as e:
+                print(f"[settle] Polymarket failed: {type(e).__name__}: {e}")
             time.sleep(interval_minutes * 60)
     threading.Thread(target=loop, daemon=True).start()
 
 
 if __name__ == "__main__":
-    for p, result, actual in settle_pending_picks([e.lower() for e in sys.argv[1:]], dry_run=True):
+    accounts = [e.lower() for e in sys.argv[1:]]
+    for p, result, actual in settle_pending_picks(accounts, dry_run=True) + settle_polymarket_picks(accounts, dry_run=True):
         print(f"{p['game_date']}  {p['player_name']} {p['pick']} {p['line']} {p['prop']}  ->  {result}  (actual: {actual})")
     print("Preview only, nothing saved.")

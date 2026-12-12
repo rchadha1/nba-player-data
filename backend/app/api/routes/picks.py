@@ -7,10 +7,10 @@ from app.core.auth import get_current_user, require_premium
 
 router = APIRouter()
 
-# The Bets page shows Kalshi bets only. Older non-Kalshi picks (April–May 2026) stay in
-# bet_picks but aren't returned. App slips save the market's link; picks typed in by hand
-# have no link, so their notes start with "Kalshi".
-_KALSHI_ONLY = " AND (kalshi_url IS NOT NULL OR notes LIKE ?)"
+# The Bets page shows Kalshi and Polymarket bets only. Older picks from other sites (April–May
+# 2026) stay in bet_picks but aren't returned. App slips save the market's link; picks typed in
+# by hand have no link, so their notes start with "Kalshi".
+_SHOWN_SITES = " AND (kalshi_url IS NOT NULL OR polymarket_url IS NOT NULL OR notes LIKE ?)"
 _KALSHI_NOTE = "Kalshi%"
 
 
@@ -51,6 +51,7 @@ class CreatePickRequest(BaseModel):
     notes: Optional[str] = None
     prediction_id: Optional[int] = None
     kalshi_url: Optional[str] = None
+    polymarket_url: Optional[str] = None   # set = a Polymarket bet
     parlay: Optional[str] = None   # parlay name; None = straight bet
     new_parlay: bool = False       # refuse a name already in use, so it can't join an old parlay
 
@@ -77,11 +78,12 @@ def create_pick(req: CreatePickRequest, user: dict = Depends(get_current_user)):
         cur = execute(conn, """
             INSERT INTO bet_picks
               (user_id, game_date, game_label, player_id, player_name, prop, line, pick,
-               result, actual_value, line_type, grade, predicted_value, notes, prediction_id, kalshi_url, parlay)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id
+               result, actual_value, line_type, grade, predicted_value, notes, prediction_id, kalshi_url, polymarket_url, parlay)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id
         """, (user["id"], req.game_date, req.game_label, req.player_id, req.player_name,
               req.prop, req.line, req.pick, req.result, req.actual_value,
-              req.line_type, req.grade, req.predicted_value, req.notes, req.prediction_id, req.kalshi_url, parlay))
+              req.line_type, req.grade, req.predicted_value, req.notes, req.prediction_id, req.kalshi_url,
+              req.polymarket_url, parlay))
         row = fetchone(conn, "SELECT * FROM bet_picks WHERE id=?", (lastrowid(conn, cur),))
     return row
 
@@ -94,7 +96,7 @@ def list_picks(
     limit: int = 200,
     user: dict = Depends(get_current_user),
 ):
-    query = "SELECT * FROM bet_picks WHERE user_id=?" + _KALSHI_ONLY
+    query = "SELECT * FROM bet_picks WHERE user_id=?" + _SHOWN_SITES
     params: list = [user["id"], _KALSHI_NOTE]
     if player_id:
         query += " AND player_id=?"
@@ -117,19 +119,19 @@ def list_picks(
 @router.get("/stats")
 def pick_stats(player_id: Optional[str] = None, user: dict = Depends(get_current_user)):
     """Straight bets only; each parlay counts once, in its own record."""
-    query = "SELECT * FROM bet_picks WHERE user_id=? AND result IS NOT NULL AND parlay IS NULL" + _KALSHI_ONLY
+    query = "SELECT * FROM bet_picks WHERE user_id=? AND result IS NOT NULL AND parlay IS NULL" + _SHOWN_SITES
     params: list = [user["id"], _KALSHI_NOTE]
     if player_id:
         query += " AND player_id=?"
         params.append(player_id)
     with get_conn() as conn:
-        rows = fetchall(conn, query, params)
+        rows = [{**r, "site": "Polymarket" if r["polymarket_url"] else "Kalshi"} for r in fetchall(conn, query, params)]
         results = list(_parlay_results(conn, user["id"]).values())
     parlays = {"wins": results.count("WIN"), "losses": results.count("LOSS"), "voids": results.count("VOID")}
 
     if not rows:
         return {"total": 0, "wins": 0, "losses": 0, "voids": 0, "win_rate": None,
-                "by_prop": {}, "by_grade": {}, "by_line_type": {}, "by_prop_pick": {}, "parlays": parlays}
+                "by_site": {}, "by_prop": {}, "by_grade": {}, "by_line_type": {}, "by_prop_pick": {}, "parlays": parlays}
 
     wins   = sum(1 for r in rows if r["result"] == "WIN")
     losses = sum(1 for r in rows if r["result"] == "LOSS")
@@ -168,6 +170,7 @@ def pick_stats(player_id: Optional[str] = None, user: dict = Depends(get_current
     return {
         "total":        total, "wins": wins, "losses": losses, "voids": voids,
         "win_rate":     round(wins / total, 3) if total else None,
+        "by_site":      breakdown("site"),
         "by_prop":      breakdown("prop"),
         "by_grade":     breakdown("grade"),
         "by_line_type": breakdown("line_type"),
