@@ -174,17 +174,19 @@ function TeamColumn({
   team,
   opponentName,
   isHomeTeam,
+  shownOnPhone,
   onNavigate,
   onPredict,
 }: {
   team: GameRosterTeam;
   opponentName: string;
   isHomeTeam: boolean;
+  shownOnPhone: boolean;
   onNavigate: (id: string, name: string) => void;
   onPredict: (id: string, name: string, opponentName: string, isHome: boolean) => void;
 }) {
   return (
-    <div className="flex-1 min-w-0">
+    <div className={`flex-1 min-w-0 ${shownOnPhone ? "" : "hidden sm:block"}`}>
       <div className="flex items-center gap-2 mb-4 px-1">
         {team.logo && (
           <img src={team.logo} alt={team.abbr} className="h-8 w-8 object-contain"
@@ -224,6 +226,7 @@ export default function GameRosterPage() {
   const [roster, setRoster] = useState<GameRoster | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [shownTeam, setShownTeam] = useState(0);
 
   useEffect(() => {
     if (!gameId) return;
@@ -325,13 +328,33 @@ export default function GameRosterPage() {
       )}
 
       {!loading && !error && teams.length > 0 && (
-        <div className="flex flex-col sm:flex-row gap-6 sm:gap-4">
-          {teams.map((team) => (
+        <div className="flex flex-col sm:flex-row gap-4">
+          {/* Phones show one team at a time; wider screens show both */}
+          <div className="sm:hidden flex rounded-lg border border-border overflow-hidden">
+            {teams.map((team, i) => (
+              <button
+                key={team.team_id}
+                onClick={() => setShownTeam(i)}
+                aria-pressed={shownTeam === i}
+                className={`flex-1 flex items-center justify-center gap-2 py-2 text-sm font-semibold transition-colors ${
+                  shownTeam === i ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                {team.logo && (
+                  <img src={team.logo} alt="" className="h-5 w-5 object-contain"
+                    onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                )}
+                {team.short_name}
+              </button>
+            ))}
+          </div>
+          {teams.map((team, i) => (
             <TeamColumn
               key={team.abbr}
               team={team}
               opponentName={opponentNameFor(team)}
               isHomeTeam={isHomeTeam(team)}
+              shownOnPhone={shownTeam === i}
               onNavigate={handleNavigate}
               onPredict={handlePredict}
             />
