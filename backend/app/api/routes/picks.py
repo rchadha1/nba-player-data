@@ -1,6 +1,6 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from app.db import get_conn, execute, fetchone, fetchall, lastrowid
 from app.core.auth import get_current_user, require_premium
 # from app.services.game_analysis_service import analyze_game  # "Analyze game" hidden, see below
@@ -68,24 +68,40 @@ class UpdatePickRequest(BaseModel):
     notes: Optional[str] = None
 
 
+def _insert_pick(conn, req: CreatePickRequest, user_id: str) -> dict:
+    parlay = (req.parlay or "").strip() or None
+    if parlay and req.new_parlay and fetchone(
+            conn, "SELECT id FROM bet_picks WHERE user_id=? AND LOWER(parlay)=LOWER(?)", (user_id, parlay)):
+        raise HTTPException(status_code=409, detail="You already have a parlay with that name")
+    cur = execute(conn, """
+        INSERT INTO bet_picks
+          (user_id, game_date, game_label, player_id, player_name, prop, line, pick,
+           result, actual_value, line_type, grade, predicted_value, notes, prediction_id, kalshi_url, polymarket_url, parlay)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id
+    """, (user_id, req.game_date, req.game_label, req.player_id, req.player_name,
+          req.prop, req.line, req.pick, req.result, req.actual_value,
+          req.line_type, req.grade, req.predicted_value, req.notes, req.prediction_id, req.kalshi_url,
+          req.polymarket_url, parlay))
+    return fetchone(conn, "SELECT * FROM bet_picks WHERE id=?", (lastrowid(conn, cur),))
+
+
 @router.post("")
 def create_pick(req: CreatePickRequest, user: dict = Depends(get_current_user)):
-    parlay = (req.parlay or "").strip() or None
     with get_conn() as conn:
-        if parlay and req.new_parlay and fetchone(
-                conn, "SELECT id FROM bet_picks WHERE user_id=? AND LOWER(parlay)=LOWER(?)", (user["id"], parlay)):
-            raise HTTPException(status_code=409, detail="You already have a parlay with that name")
-        cur = execute(conn, """
-            INSERT INTO bet_picks
-              (user_id, game_date, game_label, player_id, player_name, prop, line, pick,
-               result, actual_value, line_type, grade, predicted_value, notes, prediction_id, kalshi_url, polymarket_url, parlay)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id
-        """, (user["id"], req.game_date, req.game_label, req.player_id, req.player_name,
-              req.prop, req.line, req.pick, req.result, req.actual_value,
-              req.line_type, req.grade, req.predicted_value, req.notes, req.prediction_id, req.kalshi_url,
-              req.polymarket_url, parlay))
-        row = fetchone(conn, "SELECT * FROM bet_picks WHERE id=?", (lastrowid(conn, cur),))
-    return row
+        return _insert_pick(conn, req, user["id"])
+
+
+class CreateParlayRequest(BaseModel):
+    name: str = Field(pattern=r"\S", max_length=60)
+    picks: list[CreatePickRequest] = Field(min_length=2, max_length=10)
+
+
+@router.post("/parlay")
+def create_parlay(req: CreateParlayRequest, user: dict = Depends(get_current_user)):
+    """Saves a whole new parlay in one transaction: all of its bets or none."""
+    with get_conn() as conn:
+        return [_insert_pick(conn, p.model_copy(update={"parlay": req.name, "new_parlay": i == 0}), user["id"])
+                for i, p in enumerate(req.picks)]
 
 
 @router.get("")

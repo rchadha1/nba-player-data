@@ -93,7 +93,7 @@ def tonight_edges():
         edges = _with_quotes(result, "pre") if result is not None else None
         if edges is None or edges["status"] == "unavailable":
             return {"status": "unavailable", "games": []}
-        games.append({**edges, "id": g["id"], "home_abbr": g["home_abbr"], "away_abbr": g["away_abbr"],
+        games.append({**edges, "id": g["id"], "tip_time": g["tip_time"], "home_abbr": g["home_abbr"], "away_abbr": g["away_abbr"],
                       "home_name": g["home_name"], "away_name": g["away_name"],
                       "home_short": g["home_short"], "away_short": g["away_short"]})
     print(f"[edges] tonight: {len(games)} games in {time.time() - t0:.1f}s")

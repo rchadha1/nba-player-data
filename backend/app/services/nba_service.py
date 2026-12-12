@@ -1474,6 +1474,7 @@ def get_today_games() -> list[dict]:
         games.append({
             "id":              event.get("id"),
             "name":            event.get("name", ""),
+            "tip_time":        event.get("date", ""),
             "status_state":    game_state(event),  # pre, in, post (in once the tip time passes)
             "status_detail":   status.get("displayClock", ""),
             "status_period":   status.get("period", 0),
