@@ -7,9 +7,9 @@ export function tickerDate(ticker?: string | null): string | null {
   return m && month ? `20${m[1]}-${String(month).padStart(2, "0")}-${m[3]}` : null;
 }
 
-/** "Parlay 12/1", or "Parlay 12/1 #2" if that's taken (lowercase names). */
-export function defaultName(taken: string[]): string {
-  const d = new Date();
+/** "Parlay 12/1" for the games' date, or "Parlay 12/1 #2" if that's taken (lowercase names). */
+export function defaultName(taken: string[], gameDate: string | null): string {
+  const d = gameDate ? new Date(`${gameDate}T00:00`) : new Date();
   const base = `Parlay ${d.getMonth() + 1}/${d.getDate()}`;
   let name = base;
   for (let i = 2; taken.includes(name.toLowerCase()); i++) name = `${base} #${i}`;

@@ -32,7 +32,7 @@ export function ParlayForm({ bet, playerId, playerName, kalshiUrl, gameLabel, fa
   const open = [...parlays.entries()].filter(([, legs]) => legs.every(l => !l.result));
 
   const [selected, setSelected] = useState(open[0]?.[0] ?? "");   // "" = new parlay
-  const [name, setName] = useState(() => defaultName([...parlays.keys()].map(n => n.toLowerCase())));
+  const [name, setName] = useState(() => defaultName([...parlays.keys()].map(n => n.toLowerCase()), tickerDate(bet.ticker)));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 

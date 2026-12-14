@@ -14,13 +14,17 @@ const button = "shrink-0 text-xs font-semibold px-2.5 py-1 rounded border border
 const field = "h-9 w-24 rounded-md border border-input bg-background px-2 text-sm";
 const money = (v: number) => `$${v.toFixed(2)}`;
 
+/** Whether any of the game's Kalshi tickers has a game code that passes `test`. */
+const inGame = (g: TonightEdges["games"][number], test: (code: string) => boolean) =>
+  g.players.some((p) => Object.values(p.quotes).some((l) => l.some((q) => test(gameCode(q.ticker)))));
+
 /** Builds a 3- or 5-bet parlay from tonight's games with the fixed rule in parlayBuilder.ts. */
 export function TonightsParlay() {
   const { session } = useAuth();
   const requireLogin = useRequireLogin();
   const [data, setData] = useState<TonightEdges | null>(null);
   const [builtAt, setBuiltAt] = useState(0);
-  const [skip, setSkip] = useState<Set<string>>(new Set());   // games already in a parlay
+  const [used, setUsed] = useState({ games: new Set<string>(), players: new Set<string>() });   // already in a parlay
   const [names, setNames] = useState<string[]>([]);           // the user's parlay names, lowercase
   const [size, setSize] = useState<3 | 5>(3);
   const [stake, setStake] = useState("10");
@@ -30,14 +34,19 @@ export function TonightsParlay() {
   const [savedAs, setSavedAs] = useState("");
   const [error, setError] = useState("");
 
-  /** Fresh prices, leaving out `alsoSkip` and every game in a parlay the user already saved. */
-  async function build(alsoSkip: string[] = []) {
+  /** Fresh prices, avoiding what's in `previous` and in every parlay the user already saved. */
+  async function build(previous = { games: [] as string[], players: [] as string[] }) {
     setLoading(true);
     setError("");
     try {
       const [edges, picks] = await Promise.all([api.getTonightEdges(), session ? api.listPicks() : []]);
       const inParlays = picks.filter((p) => p.parlay);
-      setSkip(new Set([...alsoSkip, ...inParlays.map((p) => gameCode(p.kalshi_url ?? ""))].filter(Boolean)));
+      const tonight = inParlays.map((p) => ({ game: gameCode(p.kalshi_url ?? ""), player: p.player_name }))
+        .filter((p) => edges.games.some((g) => inGame(g, (code) => code === p.game)));
+      setUsed({
+        games: new Set([...previous.games, ...tonight.map((p) => p.game)]),
+        players: new Set([...previous.players, ...tonight.map((p) => p.player)]),
+      });
       setNames(inParlays.map((p) => p.parlay!.toLowerCase()));
       setData(edges);
       setBuiltAt(Date.now());
@@ -50,11 +59,10 @@ export function TonightsParlay() {
     }
   }
 
-  const best = data?.status === "ok" ? parlayLegs(data, skip, builtAt) : [];
+  const best = data?.status === "ok" ? parlayLegs(data, used, builtAt) : [];
   const legs = best.slice(0, best.length >= size ? size : 3);
-  const isUsed = (g: TonightEdges["games"][number]) => g.players.some((p) => Object.values(p.quotes).some((l) => l.some((q) => skip.has(gameCode(q.ticker)))));
-  const skipped = (data?.games ?? []).some(isUsed);
-  const allUsed = skipped && data!.games.every(isUsed);
+  const second = used.games.size > 0;
+  const shared = new Set(legs.map((x) => x.gameCode)).size < legs.length;
   const chance = parlayChance(legs);
   const stakeValue = parseFloat(stake), payoutValue = parseFloat(payout);
   const minimum = stakeValue > 0 ? minPayout(stakeValue, chance) : null;
@@ -65,7 +73,7 @@ export function TonightsParlay() {
     if (!requireLogin()) return;
     setSaving(true);
     setError("");
-    const name = defaultName(names);
+    const name = defaultName(names, tickerDate(legs[0].ticker));
     try {
       await api.createParlay({
         name,
@@ -94,7 +102,7 @@ export function TonightsParlay() {
       <div className="px-4 py-2.5 bg-muted/50 border-b flex items-center justify-between gap-2">
         <div className="flex flex-col">
           <span className="text-sm font-semibold">Tonight's Parlay</span>
-          <span className="text-xs text-muted-foreground">Low lines these players almost always clear, one per game</span>
+          <span className="text-xs text-muted-foreground">Low lines these players almost always clear, from different games when possible</span>
         </div>
         {!loading && <button onClick={() => build()} className={button}>{data ? "Refresh" : "Build parlay"}</button>}
       </div>
@@ -111,8 +119,7 @@ export function TonightsParlay() {
       )}
       {!loading && data?.status === "ok" && best.length < 3 && (
         <p className="px-4 py-3 text-sm text-muted-foreground">
-          {allUsed ? "You've already used all of tonight's games in your parlays."
-            : `No parlay right now: it needs a bet that passes the rule in 3 different ${skipped ? "games you haven't used" : "upcoming games"}, and only ${best.length} ${best.length === 1 ? "has" : "have"} one.`}
+          No parlay right now: it needs 3 bets that pass the rule{second && ", from players you haven't used"}, and there {best.length === 1 ? "is" : "are"} only {best.length}.
         </p>
       )}
 
@@ -132,9 +139,17 @@ export function TonightsParlay() {
               <span className="text-muted-foreground"> all {legs.length} hit, by Kalshi's prices</span>
             </span>
           </div>
-          {skipped && (
+          {best.length < 5 && (
+            <p className="px-4 pt-2 text-xs text-muted-foreground">Only {best.length} bets fit the rule right now, so 5 isn't available. More may open up as Kalshi posts lines.</p>
+          )}
+          {second && (
             <p className="px-4 pt-2 text-xs text-amber-600 dark:text-amber-400">
-              Second choice: this leaves out games you've already used, so the bets may be weaker.
+              Second choice: this leaves out players you've already used, so the bets may be weaker.
+            </p>
+          )}
+          {shared && (
+            <p className="px-4 pt-2 text-xs text-amber-600 dark:text-amber-400">
+              Some of these bets share a game. Kalshi may pay less for that, so check the payout below.
             </p>
           )}
 
@@ -185,7 +200,7 @@ export function TonightsParlay() {
             )}
             <div className="flex flex-wrap gap-2">
               {!savedAs && <button onClick={save} disabled={!offered || saving} className={button}>{saving ? "Saving…" : "I placed it, save to Bets"}</button>}
-              <button onClick={() => build([...skip, ...legs.map((x) => x.gameCode)])} className={button}>Build another from other games</button>
+              <button onClick={() => build({ games: [...used.games, ...legs.map((x) => x.gameCode)], players: [...used.players, ...legs.map((x) => x.playerName)] })} className={button}>Build another</button>
             </div>
           </div>
           <p className="px-4 py-2 text-[11px] text-muted-foreground border-t">

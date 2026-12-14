@@ -1,7 +1,8 @@
 import type { SeasonGame, TonightEdges } from "@/api/client";
 
 // The parlay rule, fixed 2026-12-01 before any results and tracked with real bets since: low
-// lines the player almost always clears, one bet per game. Don't tune it without a new replay.
+// lines the player almost always clears, one bet per game while there are enough games. Don't tune
+// it without a new replay.
 const MIN_GAMES = 10;
 const MIN_SEASON_RATE = 0.8;
 const MIN_LAST_10 = 8;
@@ -12,6 +13,7 @@ const PROPS = ["PTS", "REB", "AST", "3PT", "STL", "BLK", "PTS+REB+AST"];
 export const MIN_PAYOUT_SHARE = 0.95;
 
 export interface ParlayLeg {
+  team: string;
   gameCode: string;    // the game in Kalshi's tickers, e.g. 26DEC12ATLPOR
   gameLabel: string;
   tipTime: string;
@@ -37,14 +39,16 @@ const cents = (price: number) => Math.round(price * 100);
 const stat = (g: SeasonGame, prop: string) => prop.split("+").reduce((sum, k) => sum + (g[k] ?? 0), 0);
 const average = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 
-/** The best bet from each game that hasn't tipped, best first. */
-export function parlayLegs(data: TonightEdges, skipGames: Set<string>, now: number): ParlayLeg[] {
+/** Up to 5 bets, best first: one from each unused game, then from games in an earlier parlay, then
+ *  a second bet from a game, on the other team (2026-12-13 replay: sharing a game didn't matter,
+ *  but teammates hit together slightly less often). Players in an earlier parlay are left out. */
+export function parlayLegs(data: TonightEdges, used: { games: Set<string>; players: Set<string> }, now: number): ParlayLeg[] {
   const all: ParlayLeg[] = [];
   for (const g of data.games) {
     if (Date.parse(g.tip_time) <= now) continue;
     for (const p of g.players) {
       const games = p.season_games;
-      if (p.status !== "Active" || games.length < MIN_GAMES) continue;
+      if (p.status !== "Active" || used.players.has(p.name) || games.length < MIN_GAMES) continue;
       const minutes = games.map((x) => x.MIN);
       if (average(minutes.slice(-3)) < MIN_MINUTES * average(minutes)) continue;
       for (const prop of PROPS) for (const q of p.quotes[prop] ?? []) {
@@ -54,7 +58,7 @@ export function parlayLegs(data: TonightEdges, skipGames: Set<string>, now: numb
         const hits = hit.filter(Boolean).length, last10 = hit.slice(-10).filter(Boolean).length;
         if (hits / games.length < MIN_SEASON_RATE || last10 < MIN_LAST_10) continue;
         all.push({
-          gameCode: gameCode(q.ticker), gameLabel: `${g.away_short} at ${g.home_short}`, tipTime: g.tip_time,
+          team: p.team_abbr, gameCode: gameCode(q.ticker), gameLabel: `${g.away_short} at ${g.home_short}`, tipTime: g.tip_time,
           playerId: p.id, playerName: p.name, prop, strike: q.strike, hits, games: games.length, last10,
           bid: q.yes_bid, ask: q.yes_ask, ticker: q.ticker, pageUrl: p.urls?.[prop],
         });
@@ -66,8 +70,15 @@ export function parlayLegs(data: TonightEdges, skipGames: Set<string>, now: numb
   all.sort((a, b) => b.hits / b.games - a.hits / a.games || b.last10 - a.last10
     || (cents(a.ask) - cents(a.bid)) - (cents(b.ask) - cents(b.bid)) || b.games - a.games
     || (text(a) < text(b) ? -1 : 1));
-  const used = new Set(skipGames);
-  return all.filter((x) => !used.has(x.gameCode) && used.add(x.gameCode));
+  const legs: ParlayLeg[] = [];
+  const sameGame = (x: ParlayLeg) => legs.filter((y) => y.gameCode === x.gameCode);
+  const rounds = [
+    (x: ParlayLeg) => !sameGame(x).length && !used.games.has(x.gameCode),
+    (x: ParlayLeg) => !sameGame(x).length,
+    (x: ParlayLeg) => sameGame(x).length === 1 && sameGame(x)[0].team !== x.team,
+  ];
+  for (const fits of rounds) for (const x of all) if (legs.length < 5 && fits(x)) legs.push(x);
+  return legs;
 }
 
 /** Chance every bet hits by Kalshi's own prices (bid-ask midpoints multiplied). */
