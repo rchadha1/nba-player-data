@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { api } from "@/api/client";
 import type { BetPick } from "@/api/client";
 import { ParlayForm } from "@/components/ParlayForm";
+import { tickerDate } from "@/lib/parlayNames";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { BetEvaluation } from "@/lib/betEvaluator";
@@ -55,9 +56,11 @@ export function AddToSlipModal({ bet, playerId, playerName, kalshiUrl, gameId, o
   const betNote = (siteName: string, price: number) => `${siteName} ${bet.side === "YES" ? `YES ${bet.prop} ${bet.line + 0.5}+` : `UNDER ${bet.line + 0.5} ${bet.prop} (NO)`} @ ${Math.round(price * 100)}¢${model === "blend" ? " · Blend" : ""}`;
   const kalshiNote = betNote("Kalshi", bet.price);
   const [site, setSite] = useState<"Kalshi" | "Polymarket">("Kalshi");   // straight bets only; parlays are Kalshi's
+  // The game's date from its contract, not the day it's saved (a late-night save is often for tomorrow)
+  const betDate = tickerDate(bet.ticker) ?? todayStr();
 
   const [form, setForm] = useState({
-    game_date:    todayStr(),
+    game_date:    betDate,
     game_label:   "",
     player_name:  playerName,
     prop:         bet.prop,
@@ -71,7 +74,7 @@ export function AddToSlipModal({ bet, playerId, playerName, kalshiUrl, gameId, o
   });
 
   // The "Added" button stays clickable for parlays, so point out a repeat straight bet
-  const savedToday = (picks ?? []).some(p => !p.parlay && p.game_date === todayStr()
+  const savedToday = (picks ?? []).some(p => !p.parlay && p.game_date === betDate
     && betKey(p.player_name, p.prop) === betKey(playerName, bet.prop));
 
   useEffect(() => {
