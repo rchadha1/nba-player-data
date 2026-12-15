@@ -29,6 +29,7 @@ _HOME_AWAY_K         = 10   # home/away split: slightly conservative (location i
 _DEF_ADJ_DAMPEN_K    = 1    # defender adj dampening: 1 series game → 50%, 2 → 33%, 3 → 25%
 _MIN_WARNING_THRESH   = 0.75 # flag if last series game minutes < 75% of season average
 _MIN_RESTRICTION_THRESH = 0.80 # last3 avg min < 80% of season avg → scale predictions down
+_MIN_RISE_WEIGHT     = 0.30 # last3 avg min above season avg → raise by 30% of the rise (see min_rise_scale)
 _MINUTES_SPIKE_RATIO  = 1.4  # last series game minutes > 1.4× prior avg → scale down counting stats
 _BLOWOUT_MIN_THRESH   = 0.85 # last series game minutes < 85% of ref avg → scale up (blowout normalization)
 _SERIES_DROP_RATIO   = 0.5  # last val < 0.5× prior series avg → opponent mid-series adjustment
@@ -536,6 +537,12 @@ def predict_game_performance(
 
     last3_mins    = [_parse_stat(g.get("MIN", 0)) for g in all_games[:3]]
     last3_avg_min = round(sum(last3_mins) / len(last3_mins), 1) if last3_mins else None
+    # Rising minutes carry into the next game (+13.9% vs season when last 3 were 10%+ above), and the
+    # projection ran 7% low for them. Raise by 30% of the rise. Fit on 2026-11-20..12-06 model picks,
+    # checked on 12-07..12-14: error -2.3% for these players (money_test_scripts/minutes_trend_up.py).
+    min_rise_scale = 1.0
+    if last3_avg_min is not None and season_avg_min >= 12 and n_season >= 8 and last3_avg_min > season_avg_min:
+        min_rise_scale = round(1 + _MIN_RISE_WEIGHT * (last3_avg_min / season_avg_min - 1), 3)
     min_restriction_scale = 1.0
     if (last3_avg_min is not None
             and season_avg_min > 0
@@ -905,6 +912,10 @@ def predict_game_performance(
             blended  = (n_season * raw_season_avg + k * last_season[prop]) / (n_season + k)
             expected = round(max(0.0, expected + blended - raw_season_avg), 1)
 
+        # Rising minutes (not on top of the playoff redistribution, which already projects more minutes)
+        if min_rise_scale > 1.0 and minutes_scale <= 1.0 and prop in ("PTS", "REB", "AST", "STL", "BLK", "3PT"):
+            expected = round(expected * min_rise_scale, 1)
+
         wo_direction_warning = bool(without_teammate_ids) and wo_avg < season_avg
 
         # Std dev from last 15 games — enough sample to measure volatility without going stale
@@ -936,6 +947,7 @@ def predict_game_performance(
             "rotation_risk":        rotation_risk,
             "spread_blowout_applied": spread_blowout_penalty < 1.0,
             "minutes_scale_applied": minutes_scale if minutes_scale > 1.0 else None,
+            "minutes_rise_applied":  min_rise_scale if min_rise_scale > 1.0 and minutes_scale <= 1.0 and prop in ("PTS", "REB", "AST", "STL", "BLK", "3PT") else None,
             "playoff_avg":           playoff_avg,
             "prior_round_game_n":    _parse_stat(prior_round_ctx["game_n_stats"].get(prop, 0)) if prior_round_ctx.get("game_n_stats") else None,
         }
