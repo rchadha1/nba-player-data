@@ -1772,7 +1772,9 @@ def _kalshi_get(params: dict) -> dict:
     resp = requests.get(f"{_KALSHI_BASE}/markets", params=params, timeout=15)
     if resp.status_code == 429:
         _kalshi_paused_until = time.time() + _KALSHI_PAUSE_S
-        print(f"[kalshi] 429 from Kalshi; pausing all Kalshi requests for {_KALSHI_PAUSE_S // 60} minutes")
+        print(f"[kalshi] 429 from Kalshi; pausing all Kalshi requests for {_KALSHI_PAUSE_S // 60} minutes"
+              f" (Retry-After={resp.headers.get('Retry-After')!r}, server={resp.headers.get('Server')!r},"
+              f" body={resp.text[:200]!r})")
     resp.raise_for_status()
     return resp.json()
 
