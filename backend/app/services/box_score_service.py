@@ -16,7 +16,7 @@ from psycopg2.extras import execute_values
 from app.db import get_conn, fetchall, fetchone
 from app.services.nba_service import (
     _get, get_scoreboard, ESPN_SITE, CURRENT_SEASON, _ESPN_TO_NBA_ABBR, _resolve_nba_team_id, _resolve_espn_id,
-    get_player_team_abbr, get_player_teammates,
+    get_player_team_abbr, get_player_teammates, get_game_roster,
 )
 
 _NBA_TO_ESPN_ABBR = {v: k for k, v in _ESPN_TO_NBA_ABBR.items()}
@@ -342,3 +342,75 @@ def start_sync_loop(interval_hours: float = 6) -> None:
                 print(f"[box_scores] sync failed: {e}")
             time.sleep(interval_hours * 3600)
     threading.Thread(target=loop, daemon=True).start()
+
+
+# Starter test from the 2026-12-16 key-teammate-out test (money_test_scripts/teammate_out_weight.py)
+_STARTER_GAMES, _STARTER_RATE, _STARTER_MIN = 5, 0.5, 24
+_PROP_COLS = {"PTS": ["pts"], "REB": ["reb"], "AST": ["ast"], "3PT": ["fg3m"], "STL": ["stl"], "BLK": ["blk"],
+              "PTS+REB+AST": ["pts", "reb", "ast"]}
+
+
+def get_parlay_absences(game_id: str, legs: list[dict]) -> list[list[dict]]:
+    """
+    For each parlay bet {player_id, prop, strike} in the game: starters on either team listed on tonight's
+    injury report, with how often the bet hit in the player's games without them, this season and last.
+    Display only: the parlay rule doesn't use it. Starter: 5+ games for his team this season, starts half
+    of them, 24+ min. An Out starter counts only if he played 3+ of the team's last 5 games; a longer
+    absence is already in the player's recent record. Uses the cached injury report and the box_scores table.
+    """
+    roster = get_game_roster(game_id)
+    team_of = {p["id"]: abbr for abbr, t in roster.items() for p in t["players"]}
+    injured = {p["id"]: (abbr, p) for abbr, t in roster.items() for p in t["players"] if p["status"] != "Active"}
+    if not injured:
+        return [[] for _ in legs]
+    seasons = (CURRENT_SEASON, str(int(CURRENT_SEASON) - 1))
+    ids = list(injured) + [l["player_id"] for l in legs]
+    with get_conn() as conn:
+        rows = fetchall(conn, """
+            SELECT game_id, game_date, season, team_abbr, opp_abbr, player_id, starter, min, pts, reb, ast, fg3m, stl, blk
+            FROM box_scores WHERE season IN (?, ?) AND season_type = 2 AND min > 0 AND player_id = ANY(?)
+        """, (*seasons, ids))
+        team_games = fetchall(conn, """
+            SELECT team_abbr, game_id, MAX(game_date) AS d FROM box_scores
+            WHERE season = ? AND season_type = 2 AND team_abbr = ANY(?) GROUP BY team_abbr, game_id
+        """, (CURRENT_SEASON, list(roster)))
+    by_player: dict[str, list[dict]] = {}
+    for r in rows:
+        by_player.setdefault(r["player_id"], []).append(r)
+    last5 = {t: {g["game_id"] for g in sorted((g for g in team_games if g["team_abbr"] == t), key=lambda g: g["d"])[-5:]}
+             for t in roster}
+
+    starters = {}
+    for pid, (team, p) in injured.items():
+        mine = [r for r in by_player.get(pid, []) if r["season"] == CURRENT_SEASON and r["team_abbr"] == team]
+        if (len(mine) < _STARTER_GAMES or sum(bool(r["starter"]) for r in mine) / len(mine) < _STARTER_RATE
+                or sum(_num(r["min"]) for r in mine) / len(mine) < _STARTER_MIN):
+            continue
+        if p["status"] == "Out" and len({r["game_id"] for r in mine} & last5[team]) < 3:
+            continue
+        # Each season: the teams he played for, with the dates he was there, and the games he played
+        spans: dict[tuple, list] = {}
+        for r in by_player.get(pid, []):
+            s = spans.setdefault((r["season"], r["team_abbr"]), [r["game_date"], r["game_date"]])
+            s[0], s[1] = min(s[0], r["game_date"]), max(s[1], r["game_date"])
+        starters[pid] = (team, p, spans, {r["game_id"] for r in by_player.get(pid, [])})
+
+    out = []
+    for leg in legs:
+        alerts = []
+        cols = _PROP_COLS.get(leg["prop"])
+        mine = by_player.get(leg["player_id"], [])
+        for pid, (team, p, spans, played) in starters.items():
+            if pid == leg["player_id"] or not cols:
+                continue
+            teammate = team_of.get(leg["player_id"]) == team
+            record = []
+            for season in seasons:
+                games = [r for r in mine if r["season"] == season and r["game_id"] not in played
+                         and (span := spans.get((season, r["team_abbr"] if teammate else r["opp_abbr"])))
+                         and span[0] <= r["game_date"] <= span[1]]
+                record.append({"hits": sum(sum(_num(r[c]) for c in cols) > leg["strike"] for r in games), "games": len(games)})
+            alerts.append({"name": p["name"], "team": team, "teammate": teammate, "status": p["status"],
+                           "this_season": record[0], "last_season": record[1]})
+        out.append(alerts)
+    return out

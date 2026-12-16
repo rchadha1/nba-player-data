@@ -542,6 +542,16 @@ export interface GameEdges {
   failed: string[];
 }
 
+/** A starter listed on tonight's injury report, and how a parlay bet did in the player's games without him. */
+export interface ParlayAbsence {
+  name: string;
+  team: string;
+  teammate: boolean;
+  status: string;
+  this_season: { hits: number; games: number };
+  last_season: { hits: number; games: number };
+}
+
 export interface TonightEdges {
   status: "ok" | "unavailable";
   games: (GameEdges & {
@@ -718,6 +728,9 @@ export const api = {
 
   getGameEdges: (gameId: string) =>
     request<GameEdges>(`/api/games/${gameId}/edges`),
+
+  getParlayAbsences: (legs: { game_id: string; player_id: string; prop: string; strike: number }[]) =>
+    request<ParlayAbsence[][]>("/api/games/parlay-absences", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ legs }) }),
 
   getTonightEdges: () =>
     request<TonightEdges>("/api/games/tonight-edges"),

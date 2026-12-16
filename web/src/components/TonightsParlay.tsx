@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/api/client";
-import type { TonightEdges } from "@/api/client";
+import type { ParlayAbsence, TonightEdges } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { kalshiOrderUrl } from "@/lib/betEvaluator";
 import { gameCode, MIN_PAYOUT_SHARE, minPayout, parlayChance, parlayLegs } from "@/lib/parlayBuilder";
@@ -13,6 +13,14 @@ const STAT: Record<string, string> = {
 const button = "shrink-0 text-xs font-semibold px-2.5 py-1 rounded border border-primary/40 text-primary hover:bg-primary hover:text-primary-foreground disabled:opacity-40 disabled:pointer-events-none transition-colors";
 const field = "h-9 w-24 rounded-md border border-input bg-background px-2 text-sm";
 const money = (v: number) => `$${v.toFixed(2)}`;
+
+/** "Without him, this hit 2 of 2 this season, 13 of 15 last season." */
+function absenceRecord(a: ParlayAbsence): string {
+  const parts = ([[a.this_season, "this season"], [a.last_season, "last season"]] as const)
+    .filter(([r]) => r.games > 0).map(([r, label]) => `${r.hits} of ${r.games} ${label}`);
+  const without = a.teammate ? "Without him" : `Against ${a.team} without him`;
+  return parts.length ? `${without}, this hit ${parts.join(", ")}.` : `No games ${a.teammate ? "" : `against ${a.team} `}without him to compare.`;
+}
 
 /** Whether any of the game's Kalshi tickers has a game code that passes `test`. */
 const inGame = (g: TonightEdges["games"][number], test: (code: string) => boolean) =>
@@ -33,6 +41,8 @@ export function TonightsParlay() {
   const [saving, setSaving] = useState(false);
   const [savedAs, setSavedAs] = useState("");
   const [error, setError] = useState("");
+  const [absences, setAbsences] = useState<Record<string, ParlayAbsence[]>>({});   // by ticker
+  const [absenceError, setAbsenceError] = useState(false);
 
   /** Fresh prices, avoiding what's in `previous` and in every parlay the user already saved. */
   async function build(previous = { games: [] as string[], players: [] as string[] }) {
@@ -64,6 +74,19 @@ export function TonightsParlay() {
   const second = used.games.size > 0;
   const shared = new Set(legs.map((x) => x.gameCode)).size < legs.length;
   const chance = parlayChance(legs);
+  const legKey = legs.map((x) => x.ticker).join(",");
+
+  // Injured starters on either team, for each bet shown (display only: the rule doesn't use them)
+  useEffect(() => {
+    if (!legs.length) return;
+    let live = true;
+    setAbsenceError(false);
+    api.getParlayAbsences(legs.map((x) => ({ game_id: x.gameId, player_id: x.playerId, prop: x.prop, strike: x.strike })))
+      .then((r) => live && setAbsences(Object.fromEntries(legs.map((x, i) => [x.ticker, r[i] ?? []]))))
+      .catch(() => live && setAbsenceError(true));
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [legKey, builtAt]);
   const stakeValue = parseFloat(stake), payoutValue = parseFloat(payout);
   const minimum = stakeValue > 0 ? minPayout(stakeValue, chance) : null;
   const offered = minimum != null && payoutValue > stakeValue;
@@ -153,6 +176,10 @@ export function TonightsParlay() {
             </p>
           )}
 
+          {absenceError && (
+            <p className="px-4 pt-2 text-xs text-muted-foreground">Couldn't check tonight's injury report for these bets.</p>
+          )}
+
           <div className="divide-y mt-2">
             {legs.map((x) => (
               <div key={x.ticker} className="px-4 py-2.5 flex items-center justify-between gap-3">
@@ -162,6 +189,11 @@ export function TonightsParlay() {
                     {x.gameLabel} · {new Date(x.tipTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
                   </span>
                   <span className="text-xs text-muted-foreground">This season: {x.hits} of {x.games} · Last 10: {x.last10}</span>
+                  {(absences[x.ticker] ?? []).map((a) => (
+                    <span key={a.name} className="text-xs text-amber-600 dark:text-amber-400">
+                      ⚠ {a.teammate ? "Teammate" : "Opposing starter"} {a.name} is {a.status === "Out" ? "out" : `listed ${a.status}`}. {absenceRecord(a)}
+                    </span>
+                  ))}
                 </div>
                 {x.pageUrl ? (
                   <a href={x.pageUrl} target="_blank" rel="noopener noreferrer"

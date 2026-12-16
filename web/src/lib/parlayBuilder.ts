@@ -14,6 +14,7 @@ export const MIN_PAYOUT_SHARE = 0.95;
 
 export interface ParlayLeg {
   team: string;
+  gameId: string;      // ESPN's game id
   gameCode: string;    // the game in Kalshi's tickers, e.g. 26DEC12ATLPOR
   gameLabel: string;
   tipTime: string;
@@ -58,7 +59,7 @@ export function parlayLegs(data: TonightEdges, used: { games: Set<string>; playe
         const hits = hit.filter(Boolean).length, last10 = hit.slice(-10).filter(Boolean).length;
         if (hits / games.length < MIN_SEASON_RATE || last10 < MIN_LAST_10) continue;
         all.push({
-          team: p.team_abbr, gameCode: gameCode(q.ticker), gameLabel: `${g.away_short} at ${g.home_short}`, tipTime: g.tip_time,
+          team: p.team_abbr, gameId: g.id, gameCode: gameCode(q.ticker), gameLabel: `${g.away_short} at ${g.home_short}`, tipTime: g.tip_time,
           playerId: p.id, playerName: p.name, prop, strike: q.strike, hits, games: games.length, last10,
           bid: q.yes_bid, ask: q.yes_ask, ticker: q.ticker, pageUrl: p.urls?.[prop],
         });

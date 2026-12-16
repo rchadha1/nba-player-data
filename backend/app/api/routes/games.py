@@ -6,10 +6,11 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends
 from fastapi import HTTPException
+from pydantic import BaseModel
 from app.core.auth import get_optional_user
 from app.core.config import settings
 from app.services.betting_service import predict_game_performance
-from app.services.box_score_service import get_season_games
+from app.services.box_score_service import get_parlay_absences, get_season_games
 from app.services import nba_service
 from app.services.pick_log_service import record_picks
 from app.services.kalshi_snapshot_service import snapshot_kalshi_quotes
@@ -43,6 +44,28 @@ async def playoff_games():
 async def game_roster(game_id: str):
     """Returns players for both teams in a game with injury status."""
     return get_game_roster(game_id)
+
+
+class ParlayLegIn(BaseModel):
+    game_id: str
+    player_id: str
+    prop: str
+    strike: float
+
+
+class ParlayAbsencesIn(BaseModel):
+    legs: list[ParlayLegIn]
+
+
+@router.post("/parlay-absences")
+def parlay_absences(body: ParlayAbsencesIn):
+    """Injured starters on either team for each parlay bet, in the same order (see get_parlay_absences)."""
+    out: list = [None] * len(body.legs)
+    for game_id in {l.game_id for l in body.legs}:
+        idx = [i for i, l in enumerate(body.legs) if l.game_id == game_id]
+        for i, alerts in zip(idx, get_parlay_absences(game_id, [body.legs[i].model_dump() for i in idx])):
+            out[i] = alerts
+    return out
 
 
 @router.get("/{game_id}/pbp")
