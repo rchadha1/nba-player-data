@@ -23,6 +23,9 @@ function absenceRecord(a: ParlayAbsence): string {
   return parts.length ? `${without}, this hit ${parts.join(", ")}.` : `No games ${a.teammate ? "" : `against ${a.team} `}without him to compare.`;
 }
 
+/** The contract a saved bet's Kalshi link opens. */
+const savedTicker = (url: string | null) => url?.match(/op_market_ticker=([^&]+)/)?.[1] ?? "";
+
 /** Whether any of the game's Kalshi tickers has a game code that passes `test`. */
 const inGame = (g: TonightEdges["games"][number], test: (code: string) => boolean) =>
   g.players.some((p) => Object.values(p.quotes).some((l) => l.some((q) => test(gameCode(q.ticker)))));
@@ -36,19 +39,19 @@ export function TonightsParlay() {
   const [best, setBest] = useState<ParlayLeg[]>([]);          // up to 5 bets, best first
   const [swapped, setSwapped] = useState(false);
   const [used, setUsed] = useState({ games: new Set<string>(), players: new Set<string>() });   // already in a parlay, or swapped out
-  const [names, setNames] = useState<string[]>([]);           // the user's parlay names, lowercase
+  const [saved, setSaved] = useState<Record<string, string[]>>({});   // the user's parlays: name -> tickers
   const [size, setSize] = useState<3 | 5>(3);
   const [stake, setStake] = useState("10");
   const [payout, setPayout] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [savedAs, setSavedAs] = useState("");
   const [error, setError] = useState("");
   const [absences, setAbsences] = useState<Record<string, ParlayAbsence[]>>({});   // by ticker
   const [absenceError, setAbsenceError] = useState(false);
 
-  /** Fresh prices, avoiding what's in `previous` and in every parlay the user already saved. */
-  async function build(previous = { games: [] as string[], players: [] as string[] }) {
+  /** Fresh prices, avoiding what's in `previous` and in every parlay the user already saved
+   *  (unless `reuse`: the first choice again, e.g. to save its other size). */
+  async function build(previous = { games: [] as string[], players: [] as string[] }, reuse = false) {
     setLoading(true);
     setError("");
     try {
@@ -56,19 +59,21 @@ export function TonightsParlay() {
       const inParlays = picks.filter((p) => p.parlay);
       const tonight = inParlays.map((p) => ({ game: gameCode(p.kalshi_url ?? ""), player: p.player_name }))
         .filter((p) => edges.games.some((g) => inGame(g, (code) => code === p.game)));
+      const avoid = reuse ? [] : tonight;
       const taken = {
-        games: new Set([...previous.games, ...tonight.map((p) => p.game)]),
-        players: new Set([...previous.players, ...tonight.map((p) => p.player)]),
+        games: new Set([...previous.games, ...avoid.map((p) => p.game)]),
+        players: new Set([...previous.players, ...avoid.map((p) => p.player)]),
       };
       const now = Date.now();
       setUsed(taken);
       setBest(edges.status === "ok" ? parlayLegs(edges, taken, now) : []);
       setSwapped(false);
-      setNames(inParlays.map((p) => p.parlay!.toLowerCase()));
+      const parlays: Record<string, string[]> = {};
+      for (const p of inParlays) (parlays[p.parlay!] ??= []).push(savedTicker(p.kalshi_url));
+      setSaved(parlays);
       setData(edges);
       setBuiltAt(now);
       setPayout("");
-      setSavedAs("");
     } catch {
       setError("Couldn't build a parlay. Try again in a few minutes.");
     } finally {
@@ -80,6 +85,9 @@ export function TonightsParlay() {
   const second = used.games.size > 0;
   const shared = new Set(legs.map((x) => x.gameCode)).size < legs.length;
   const chance = parlayChance(legs);
+  const inBoth = (name: string) => legs.filter((x) => saved[name].includes(x.ticker)).length;
+  const savedAs = Object.keys(saved).find((n) => saved[n].length === legs.length && inBoth(n) === legs.length);
+  const overlaps = savedAs ? [] : Object.keys(saved).filter(inBoth);
   const legKey = legs.map((x) => x.ticker).join(",");
 
   // Injured starters on either team, for each bet shown (display only: the rule doesn't use them)
@@ -117,7 +125,7 @@ export function TonightsParlay() {
     if (!requireLogin()) return;
     setSaving(true);
     setError("");
-    const name = defaultName(names, tickerDate(legs[0].ticker));
+    const name = defaultName(Object.keys(saved).map((n) => n.toLowerCase()), tickerDate(legs[0].ticker));
     try {
       await api.createParlay({
         name,
@@ -133,13 +141,15 @@ export function TonightsParlay() {
           kalshi_url:  x.pageUrl && kalshiOrderUrl(x.pageUrl, { ticker: x.ticker, side: "YES" }),
         })),
       });
-      setSavedAs(name);
+      setSaved((all) => ({ ...all, [name]: legs.map((x) => x.ticker) }));
     } catch {
       setError("Couldn't save this parlay. Check your Bets page before trying again, in case it was saved.");
     } finally {
       setSaving(false);
     }
   }
+
+  const reuseButton = <button onClick={() => build(undefined, true)} className="underline underline-offset-2 hover:text-foreground">Use them again</button>;
 
   return (
     <div className="w-full max-w-xl mt-6 rounded-xl border border-border overflow-hidden bg-card">
@@ -164,6 +174,7 @@ export function TonightsParlay() {
       {!loading && data?.status === "ok" && best.length < 3 && (
         <p className="px-4 py-3 text-sm text-muted-foreground">
           No parlay right now: it needs 3 bets that pass the rule{second && ", from players you haven't used"}, and there {best.length === 1 ? "is" : "are"} only {best.length}.
+          {second && <> {reuseButton}</>}
         </p>
       )}
 
@@ -172,7 +183,7 @@ export function TonightsParlay() {
           <div className="px-4 pt-3 flex items-center justify-between gap-3">
             <div className="flex rounded-md border border-input overflow-hidden text-xs shrink-0">
               {([3, 5] as const).map((n) => (
-                <button key={n} onClick={() => { setSize(n); setPayout(""); }} disabled={best.length < n || !!savedAs} aria-pressed={legs.length === n}
+                <button key={n} onClick={() => { setSize(n); setPayout(""); }} disabled={best.length < n || saving} aria-pressed={legs.length === n}
                   className={`px-3 py-1.5 font-semibold transition-colors disabled:opacity-40 ${legs.length === n ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>
                   {n} bets
                 </button>
@@ -188,7 +199,7 @@ export function TonightsParlay() {
           )}
           {second && (
             <p className="px-4 pt-2 text-xs text-amber-600 dark:text-amber-400">
-              Second choice: this leaves out players you've already used, so the bets may be weaker.
+              Second choice: this leaves out players you've already used, so the bets may be weaker. {reuseButton}
             </p>
           )}
           {shared && (
@@ -197,6 +208,11 @@ export function TonightsParlay() {
             </p>
           )}
 
+          {overlaps.map((n) => (
+            <p key={n} className="px-4 pt-2 text-xs text-amber-600 dark:text-amber-400">
+              {inBoth(n)} of these bets {inBoth(n) === 1 ? "is" : "are"} also in "{n}". If one misses, both parlays lose.
+            </p>
+          ))}
           {swapped && (
             <p className="px-4 pt-2 text-xs text-muted-foreground">You swapped a bet, so this isn't the rule's first choice. Refresh to start over.</p>
           )}
