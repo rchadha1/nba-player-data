@@ -4,6 +4,7 @@ import type { ParlayAbsence, TonightEdges } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { kalshiOrderUrl } from "@/lib/betEvaluator";
 import { gameCode, MIN_PAYOUT_SHARE, minPayout, parlayChance, parlayLegs } from "@/lib/parlayBuilder";
+import type { ParlayLeg } from "@/lib/parlayBuilder";
 import { defaultName, tickerDate } from "@/lib/parlayNames";
 import { useRequireLogin } from "@/lib/requireLogin";
 
@@ -32,7 +33,9 @@ export function TonightsParlay() {
   const requireLogin = useRequireLogin();
   const [data, setData] = useState<TonightEdges | null>(null);
   const [builtAt, setBuiltAt] = useState(0);
-  const [used, setUsed] = useState({ games: new Set<string>(), players: new Set<string>() });   // already in a parlay
+  const [best, setBest] = useState<ParlayLeg[]>([]);          // up to 5 bets, best first
+  const [swapped, setSwapped] = useState(false);
+  const [used, setUsed] = useState({ games: new Set<string>(), players: new Set<string>() });   // already in a parlay, or swapped out
   const [names, setNames] = useState<string[]>([]);           // the user's parlay names, lowercase
   const [size, setSize] = useState<3 | 5>(3);
   const [stake, setStake] = useState("10");
@@ -53,13 +56,17 @@ export function TonightsParlay() {
       const inParlays = picks.filter((p) => p.parlay);
       const tonight = inParlays.map((p) => ({ game: gameCode(p.kalshi_url ?? ""), player: p.player_name }))
         .filter((p) => edges.games.some((g) => inGame(g, (code) => code === p.game)));
-      setUsed({
+      const taken = {
         games: new Set([...previous.games, ...tonight.map((p) => p.game)]),
         players: new Set([...previous.players, ...tonight.map((p) => p.player)]),
-      });
+      };
+      const now = Date.now();
+      setUsed(taken);
+      setBest(edges.status === "ok" ? parlayLegs(edges, taken, now) : []);
+      setSwapped(false);
       setNames(inParlays.map((p) => p.parlay!.toLowerCase()));
       setData(edges);
-      setBuiltAt(Date.now());
+      setBuiltAt(now);
       setPayout("");
       setSavedAs("");
     } catch {
@@ -69,7 +76,6 @@ export function TonightsParlay() {
     }
   }
 
-  const best = data?.status === "ok" ? parlayLegs(data, used, builtAt) : [];
   const legs = best.slice(0, best.length >= size ? size : 3);
   const second = used.games.size > 0;
   const shared = new Set(legs.map((x) => x.gameCode)).size < legs.length;
@@ -92,6 +98,21 @@ export function TonightsParlay() {
   const offered = minimum != null && payoutValue > stakeValue;
   const tooLow = offered && payoutValue < minimum;
 
+  /** Replaces one bet with the next best one from another player. The other bets shown stay. */
+  function swap(out: ParlayLeg) {
+    const taken = { games: used.games, players: new Set([...used.players, out.playerName]) };
+    const next = parlayLegs(data!, taken, Date.now(), legs.filter((x) => x !== out));
+    if (next.length < legs.length) {
+      setError(`No other bet fits the rule right now, so there's nothing to swap ${out.playerName} for.`);
+      return;
+    }
+    setError("");
+    setUsed(taken);
+    setBest([...legs.map((x) => (x === out ? next[legs.length - 1] : x)), ...next.slice(legs.length)]);
+    setSwapped(true);
+    setPayout("");
+  }
+
   async function save() {
     if (!requireLogin()) return;
     setSaving(true);
@@ -108,7 +129,7 @@ export function TonightsParlay() {
           prop:        x.prop,
           line:        x.strike,
           pick:        "OVER" as const,
-          notes:       `Kalshi YES ${x.prop} ${x.strike + 0.5}+ @ ${Math.round(x.ask * 100)}¢ · $${stakeValue} combo pays ${money(payoutValue)}`,
+          notes:       `Kalshi YES ${x.prop} ${x.strike + 0.5}+ @ ${Math.round(x.ask * 100)}¢ · $${stakeValue} combo pays ${money(payoutValue)}${swapped ? " · swapped" : ""}`,
           kalshi_url:  x.pageUrl && kalshiOrderUrl(x.pageUrl, { ticker: x.ticker, side: "YES" }),
         })),
       });
@@ -176,6 +197,9 @@ export function TonightsParlay() {
             </p>
           )}
 
+          {swapped && (
+            <p className="px-4 pt-2 text-xs text-muted-foreground">You swapped a bet, so this isn't the rule's first choice. Refresh to start over.</p>
+          )}
           {absenceError && (
             <p className="px-4 pt-2 text-xs text-muted-foreground">Couldn't check tonight's injury report for these bets.</p>
           )}
@@ -195,12 +219,17 @@ export function TonightsParlay() {
                     </span>
                   ))}
                 </div>
-                {x.pageUrl ? (
-                  <a href={x.pageUrl} target="_blank" rel="noopener noreferrer"
-                    className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
-                    Kalshi {Math.round(x.ask * 100)}¢ ↗
-                  </a>
-                ) : <span className="shrink-0 text-xs font-semibold">{Math.round(x.ask * 100)}¢</span>}
+                <div className="shrink-0 flex flex-col items-stretch gap-1.5 text-center">
+                  {x.pageUrl ? (
+                    <a href={x.pageUrl} target="_blank" rel="noopener noreferrer"
+                      className="text-xs font-semibold px-2.5 py-1 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
+                      Kalshi {Math.round(x.ask * 100)}¢ ↗
+                    </a>
+                  ) : <span className="text-xs font-semibold">{Math.round(x.ask * 100)}¢</span>}
+                  {!savedAs && (
+                    <button onClick={() => swap(x)} aria-label={`Swap ${x.playerName}`} title="Replace this bet with the next best one" className={button}>Swap</button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

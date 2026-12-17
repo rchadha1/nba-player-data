@@ -42,8 +42,9 @@ const average = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 
 /** Up to 5 bets, best first: one from each unused game, then from games in an earlier parlay, then
  *  a second bet from a game, on the other team (2026-12-13 replay: sharing a game didn't matter,
- *  but teammates hit together slightly less often). Players in an earlier parlay are left out. */
-export function parlayLegs(data: TonightEdges, used: { games: Set<string>; players: Set<string> }, now: number): ParlayLeg[] {
+ *  but teammates hit together slightly less often). Players in an earlier parlay are left out.
+ *  Bets in `keep` stay first, and the rest are filled in around them. */
+export function parlayLegs(data: TonightEdges, used: { games: Set<string>; players: Set<string> }, now: number, keep: ParlayLeg[] = []): ParlayLeg[] {
   const all: ParlayLeg[] = [];
   for (const g of data.games) {
     if (Date.parse(g.tip_time) <= now) continue;
@@ -71,7 +72,7 @@ export function parlayLegs(data: TonightEdges, used: { games: Set<string>; playe
   all.sort((a, b) => b.hits / b.games - a.hits / a.games || b.last10 - a.last10
     || (cents(a.ask) - cents(a.bid)) - (cents(b.ask) - cents(b.bid)) || b.games - a.games
     || (text(a) < text(b) ? -1 : 1));
-  const legs: ParlayLeg[] = [];
+  const legs = [...keep];
   const sameGame = (x: ParlayLeg) => legs.filter((y) => y.gameCode === x.gameCode);
   const rounds = [
     (x: ParlayLeg) => !sameGame(x).length && !used.games.has(x.gameCode),
