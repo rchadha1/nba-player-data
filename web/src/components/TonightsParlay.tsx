@@ -125,8 +125,10 @@ export function TonightsParlay() {
     if (!requireLogin()) return;
     setSaving(true);
     setError("");
-    const name = defaultName(Object.keys(saved).map((n) => n.toLowerCase()), tickerDate(legs[0].ticker));
     try {
+      // Names can change after the card was built, e.g. a parlay saved in another tab
+      const names = (await api.listPicks()).flatMap((p) => (p.parlay ? [p.parlay.toLowerCase()] : []));
+      const name = defaultName(names, tickerDate(legs[0].ticker));
       await api.createParlay({
         name,
         picks: legs.map((x) => ({
