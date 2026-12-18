@@ -567,6 +567,7 @@ def _box_score_game_log(espn_id: str, season: str) -> list[dict]:
             SELECT game_id, game_date, season_type, opp_abbr, is_home, won,
                    min, pts, reb, ast, fg3m, fg3a, stl, blk, fgm, fga, ftm, fta, tov, pf
             FROM box_scores WHERE player_id = ? AND season = ? AND min > 0
+              AND season_type IN (2, 3)   -- 6 = NBA Cup final, which the NBA leaves out of season stats
             ORDER BY game_date DESC
         """, (espn_id, season))
     years = f"{int(season) - 1}-{season[2:]}"
