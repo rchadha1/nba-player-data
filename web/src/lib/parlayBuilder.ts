@@ -36,6 +36,24 @@ export function gameCode(tickerOrUrl: string): string {
   return tickerOrUrl.match(/KXNBA[A-Z0-9]+-(\d{2}[A-Z]{3}\d{2}[A-Z]+)/)?.[1] ?? "";
 }
 
+// kalshi.com's names for teams in its combo page links, by ticker code. Only ones copied from real
+// links: Kalshi's names don't follow the tickers (NYK is "ny-knicks"), so don't guess the others.
+const COMBO_TEAMS: Record<string, string> = {
+  BKN: "bkn-nets", BOS: "bos-celtics", CHA: "cha-hornets", CHI: "chi-bulls", CLE: "cle-cavaliers",
+  DET: "det-pistons", GSW: "gs-warriors", HOU: "hou-rockets", LAC: "la-clippers", LAL: "la-lakers",
+  MEM: "mem-grizzlies", MIA: "mia-heat", MIL: "mil-bucks", MIN: "min-timberwolves", NOP: "nop-pelicans",
+  NYK: "ny-knicks", OKC: "okc-thunder", ORL: "orl-magic", PHX: "phx-suns", SAC: "sac-kings",
+  SAS: "sa-spurs", TOR: "tor-raptors", UTA: "uta-jazz", WAS: "was-wizards",
+  // Not checked yet: ATL, DAL, DEN, IND, PHI, POR
+};
+
+/** kalshi.com's combo page for the game's player props, from a game code like 26DEC18NYKWAS
+ *  (away team first); undefined when either team's name isn't known yet. */
+export function comboUrl(code: string): string | undefined {
+  const away = COMBO_TEAMS[code.slice(7, 10)], home = COMBO_TEAMS[code.slice(10, 13)];
+  return away && home ? `https://kalshi.com/combos/games/${away}-at-${home}/props` : undefined;
+}
+
 const cents = (price: number) => Math.round(price * 100);
 const stat = (g: SeasonGame, prop: string) => prop.split("+").reduce((sum, k) => sum + (g[k] ?? 0), 0);
 const average = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;

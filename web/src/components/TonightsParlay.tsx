@@ -3,7 +3,7 @@ import { api } from "@/api/client";
 import type { ParlayAbsence, TonightEdges } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { kalshiOrderUrl } from "@/lib/betEvaluator";
-import { gameCode, MIN_PAYOUT_SHARE, minPayout, parlayChance, parlayLegs } from "@/lib/parlayBuilder";
+import { comboUrl, gameCode, MIN_PAYOUT_SHARE, minPayout, parlayChance, parlayLegs } from "@/lib/parlayBuilder";
 import type { ParlayLeg } from "@/lib/parlayBuilder";
 import { defaultName, tickerDate } from "@/lib/parlayNames";
 import { useRequireLogin } from "@/lib/requireLogin";
@@ -238,8 +238,9 @@ export function TonightsParlay() {
                   ))}
                 </div>
                 <div className="shrink-0 flex flex-col items-stretch gap-1.5 text-center">
-                  {x.pageUrl ? (
-                    <a href={x.pageUrl} target="_blank" rel="noopener noreferrer"
+                  {comboUrl(x.gameCode) || x.pageUrl ? (
+                    // The game's combo page; teams whose combo link isn't known yet open the contract instead
+                    <a href={comboUrl(x.gameCode) ?? kalshiOrderUrl(x.pageUrl!, { ticker: x.ticker, side: "YES" })} target="_blank" rel="noopener noreferrer"
                       className="text-xs font-semibold px-2.5 py-1 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
                       Kalshi {Math.round(x.ask * 100)}¢ ↗
                     </a>
