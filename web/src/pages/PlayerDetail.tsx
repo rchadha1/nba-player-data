@@ -46,6 +46,13 @@ function formatDate(raw: string): string {
   return `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
 }
 
+/** "2026–27" from October 2026 on, the same rule as the server's current season. */
+function seasonLabel(): string {
+  const now = new Date();
+  const start = now.getMonth() >= 9 ? now.getFullYear() : now.getFullYear() - 1;
+  return `${start}–${String(start + 1).slice(2)}`;
+}
+
 
 
 function DeltaBadge({ value, baseline }: { value: number | null; baseline: number | null }) {
@@ -401,7 +408,7 @@ export default function PlayerDetail() {
         )}
         <div>
           <h1 className="text-3xl font-bold tracking-tight">{playerName}</h1>
-          <p className="text-muted-foreground text-sm mt-1">2025–26 Season</p>
+          <p className="text-muted-foreground text-sm mt-1">{seasonLabel()} Season</p>
         </div>
       </div>
 
