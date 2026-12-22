@@ -14,6 +14,10 @@ const STAT: Record<string, string> = {
 const button = "shrink-0 text-xs font-semibold px-2.5 py-1 rounded border border-primary/40 text-primary hover:bg-primary hover:text-primary-foreground disabled:opacity-40 disabled:pointer-events-none transition-colors";
 const field = "h-9 w-24 rounded-md border border-input bg-background px-2 text-sm";
 const money = (v: number) => `$${v.toFixed(2)}`;
+type Mode = "all" | "points";
+/** Points only: the same rule on points lines alone, always from all of tonight's games. */
+const MODE_PROPS: Record<Mode, readonly string[] | undefined> = { all: undefined, points: ["PTS"] };
+const NONE = { games: [] as string[], players: [] as string[] };
 
 /** "Without him, this hit 2 of 2 this season, 13 of 15 last season." */
 function absenceRecord(a: ParlayAbsence): string {
@@ -41,6 +45,8 @@ export function TonightsParlay() {
   const [used, setUsed] = useState({ games: new Set<string>(), players: new Set<string>() });   // already in a parlay, or swapped out
   const [saved, setSaved] = useState<Record<string, string[]>>({});   // the user's parlays: name -> tickers
   const [size, setSize] = useState<3 | 5>(3);
+  const [mode, setMode] = useState<Mode>("all");
+  const [inSaved, setInSaved] = useState(NONE);   // tonight's games and players in the user's saved parlays
   const [stake, setStake] = useState("10");
   const [payout, setPayout] = useState("");
   const [loading, setLoading] = useState(false);
@@ -49,9 +55,26 @@ export function TonightsParlay() {
   const [absences, setAbsences] = useState<Record<string, ParlayAbsence[]>>({});   // by ticker
   const [absenceError, setAbsenceError] = useState(false);
 
+  /** Picks the bets from `edges`, avoiding `previous` and, for the all-props parlay, `saved` too. */
+  function choose(edges: TonightEdges, previous: typeof NONE, saved: typeof NONE, m: Mode, now: number) {
+    const avoid = m === "points" ? NONE : saved;
+    const taken = { games: new Set([...previous.games, ...avoid.games]), players: new Set([...previous.players, ...avoid.players]) };
+    setUsed(taken);
+    setBest(edges.status === "ok" ? parlayLegs(edges, taken, now, [], MODE_PROPS[m]) : []);
+    setSwapped(false);
+    setPayout("");
+  }
+
+  /** Switches between all props and points only, from the prices already loaded (no new request). */
+  function switchMode(m: Mode) {
+    setMode(m);
+    setError("");
+    if (data) choose(data, NONE, inSaved, m, Date.now());
+  }
+
   /** Fresh prices, avoiding what's in `previous` and in every parlay the user already saved
    *  (unless `reuse`: the first choice again, e.g. to save its other size). */
-  async function build(previous = { games: [] as string[], players: [] as string[] }, reuse = false) {
+  async function build(previous = NONE, reuse = false) {
     setLoading(true);
     setError("");
     try {
@@ -59,21 +82,15 @@ export function TonightsParlay() {
       const inParlays = picks.filter((p) => p.parlay);
       const tonight = inParlays.map((p) => ({ game: gameCode(p.kalshi_url ?? ""), player: p.player_name }))
         .filter((p) => edges.games.some((g) => inGame(g, (code) => code === p.game)));
-      const avoid = reuse ? [] : tonight;
-      const taken = {
-        games: new Set([...previous.games, ...avoid.map((p) => p.game)]),
-        players: new Set([...previous.players, ...avoid.map((p) => p.player)]),
-      };
+      const saved = { games: tonight.map((p) => p.game), players: tonight.map((p) => p.player) };
       const now = Date.now();
-      setUsed(taken);
-      setBest(edges.status === "ok" ? parlayLegs(edges, taken, now) : []);
-      setSwapped(false);
+      setInSaved(saved);
+      choose(edges, previous, reuse ? NONE : saved, mode, now);
       const parlays: Record<string, string[]> = {};
       for (const p of inParlays) (parlays[p.parlay!] ??= []).push(savedTicker(p.kalshi_url));
       setSaved(parlays);
       setData(edges);
       setBuiltAt(now);
-      setPayout("");
     } catch {
       setError("Couldn't build a parlay. Try again in a few minutes.");
     } finally {
@@ -109,7 +126,7 @@ export function TonightsParlay() {
   /** Replaces one bet with the next best one from another player. The other bets shown stay. */
   function swap(out: ParlayLeg) {
     const taken = { games: used.games, players: new Set([...used.players, out.playerName]) };
-    const next = parlayLegs(data!, taken, Date.now(), legs.filter((x) => x !== out));
+    const next = parlayLegs(data!, taken, Date.now(), legs.filter((x) => x !== out), MODE_PROPS[mode]);
     if (next.length < legs.length) {
       setError(`No other bet fits the rule right now, so there's nothing to swap ${out.playerName} for.`);
       return;
@@ -139,7 +156,7 @@ export function TonightsParlay() {
           prop:        x.prop,
           line:        x.strike,
           pick:        "OVER" as const,
-          notes:       `Kalshi YES ${x.prop} ${x.strike + 0.5}+ @ ${Math.round(x.ask * 100)}¢ · $${stakeValue} combo pays ${money(payoutValue)}${swapped ? " · swapped" : ""}`,
+          notes:       `Kalshi YES ${x.prop} ${x.strike + 0.5}+ @ ${Math.round(x.ask * 100)}¢ · $${stakeValue} combo pays ${money(payoutValue)}${mode === "points" ? " · points only" : ""}${swapped ? " · swapped" : ""}`,
           kalshi_url:  x.pageUrl && kalshiOrderUrl(x.pageUrl, { ticker: x.ticker, side: "YES" }),
         })),
       });
@@ -173,9 +190,21 @@ export function TonightsParlay() {
       {!loading && data?.status === "unavailable" && (
         <p className="px-4 py-3 text-sm text-yellow-700 dark:text-yellow-300">Kalshi lines unavailable — couldn't reach Kalshi. Try again in a few minutes.</p>
       )}
+      {!loading && data?.status === "ok" && (
+        <div className="px-4 pt-3">
+          <div className="inline-flex rounded-md border border-input overflow-hidden text-xs">
+            {([["all", "All props"], ["points", "Points only"]] as const).map(([m, label]) => (
+              <button key={m} onClick={() => switchMode(m)} disabled={saving} aria-pressed={mode === m}
+                className={`px-3 py-1.5 font-semibold transition-colors disabled:opacity-40 ${mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {!loading && data?.status === "ok" && best.length < 3 && (
         <p className="px-4 py-3 text-sm text-muted-foreground">
-          No parlay right now: it needs 3 bets that pass the rule{second && ", from players you haven't used"}, and there {best.length === 1 ? "is" : "are"} only {best.length}.
+          No parlay right now: it needs 3 {mode === "points" ? "points bets" : "bets"} that pass the rule{second && ", from players you haven't used"}, and there {best.length === 1 ? "is" : "are"} only {best.length}.
           {second && <> {reuseButton}</>}
         </p>
       )}

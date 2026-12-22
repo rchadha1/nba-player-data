@@ -61,8 +61,10 @@ const average = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 /** Up to 5 bets, best first: one from each unused game, then from games in an earlier parlay, then
  *  a second bet from a game, on the other team (2026-12-13 replay: sharing a game didn't matter,
  *  but teammates hit together slightly less often). Players in an earlier parlay are left out.
- *  Bets in `keep` stay first, and the rest are filled in around them. */
-export function parlayLegs(data: TonightEdges, used: { games: Set<string>; players: Set<string> }, now: number, keep: ParlayLeg[] = []): ParlayLeg[] {
+ *  Bets in `keep` stay first, and the rest are filled in around them. `props` limits the stats, e.g.
+ *  ["PTS"] for the points-only parlay (2026-12-21: points lines passing the rule beat their price). */
+export function parlayLegs(data: TonightEdges, used: { games: Set<string>; players: Set<string> }, now: number, keep: ParlayLeg[] = [],
+  props: readonly string[] = PROPS): ParlayLeg[] {
   const all: ParlayLeg[] = [];
   for (const g of data.games) {
     if (Date.parse(g.tip_time) <= now) continue;
@@ -71,7 +73,7 @@ export function parlayLegs(data: TonightEdges, used: { games: Set<string>; playe
       if (p.status !== "Active" || used.players.has(p.name) || games.length < MIN_GAMES) continue;
       const minutes = games.map((x) => x.MIN);
       if (average(minutes.slice(-3)) < MIN_MINUTES * average(minutes)) continue;
-      for (const prop of PROPS) for (const q of p.quotes[prop] ?? []) {
+      for (const prop of props) for (const q of p.quotes[prop] ?? []) {
         const gap = cents(q.yes_ask) - cents(q.yes_bid);
         if (q.yes_bid <= 0 || cents(q.yes_ask) < ASK_MIN || cents(q.yes_ask) > ASK_MAX || gap < 0 || gap > MAX_GAP) continue;
         const hit = games.map((x) => stat(x, prop) > q.strike);
