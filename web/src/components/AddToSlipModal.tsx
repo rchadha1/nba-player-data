@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { BetEvaluation } from "@/lib/betEvaluator";
 import { PROPS } from "@/lib/constants";
-import { useModelChoice } from "@/lib/modelChoice";
 import { betKey } from "@/lib/savedBets";
 
 const inp = "h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -50,10 +49,9 @@ export function AddToSlipModal({ bet, playerId, playerName, kalshiUrl, gameId, o
   const [rosterPlayers, setRosterPlayers] = useState<{ name: string; team_abbr: string }[]>([]);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const { choice: model } = useModelChoice();
   // Record the exact contract, site and price, so saved picks can be checked against what was
-  // paid, and which model graded it (no tag = Original)
-  const betNote = (siteName: string, price: number) => `${siteName} ${bet.side === "YES" ? `YES ${bet.prop} ${bet.line + 0.5}+` : `UNDER ${bet.line + 0.5} ${bet.prop} (NO)`} @ ${Math.round(price * 100)}¢${model === "blend" ? " · Blend" : ""}`;
+  // paid, and which model graded it (no tag = Original, before 2026-12-22)
+  const betNote = (siteName: string, price: number) => `${siteName} ${bet.side === "YES" ? `YES ${bet.prop} ${bet.line + 0.5}+` : `UNDER ${bet.line + 0.5} ${bet.prop} (NO)`} @ ${Math.round(price * 100)}¢ · Blend`;
   const kalshiNote = betNote("Kalshi", bet.price);
   const [site, setSite] = useState<"Kalshi" | "Polymarket">("Kalshi");   // straight bets only; parlays are Kalshi's
   // The game's date from its contract, not the day it's saved (a late-night save is often for tomorrow)

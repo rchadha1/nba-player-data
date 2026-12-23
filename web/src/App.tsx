@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, NavLink, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
-import { useModelChoice } from "@/lib/modelChoice";
 import { takeReturnTo } from "@/lib/requireLogin";
 import PlayerSearch from "./pages/PlayerSearch";
 import PlayerDetail from "./pages/PlayerDetail";
@@ -19,7 +18,6 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 function NavBar() {
   const { session, user, signOut } = useAuth();
-  const model = useModelChoice();
   return (
     <nav className="flex flex-wrap gap-x-4 gap-y-2 mb-6 border-b pb-3 items-center">
       <NavLink to="/" end className={({ isActive }) => isActive ? "text-sm md:text-base font-semibold" : "text-sm md:text-base text-muted-foreground hover:text-foreground"}>
@@ -29,14 +27,6 @@ function NavBar() {
         Picks
       </NavLink>
       <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 12 }}>
-        <div className="flex rounded border border-border overflow-hidden text-xs" title="Blend = 90% model, 10% Kalshi's price">
-          {(["original", "blend"] as const).map((c) => (
-            <button key={c} onClick={() => model.set(c)}
-              className={model.choice === c ? "whitespace-nowrap px-2 py-1 bg-primary text-primary-foreground font-semibold" : "whitespace-nowrap px-2 py-1 text-muted-foreground hover:text-foreground"}>
-              {c === "original" ? "Original" : "Blend"}
-            </button>
-          ))}
-        </div>
         {session ? (
           <>
             <span className="hidden sm:inline text-xs md:text-sm text-muted-foreground">{user?.email}</span>

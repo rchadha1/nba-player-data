@@ -8,7 +8,7 @@ import type { BetEvaluation } from "../lib/betEvaluator";
 import { AddToSlipModal } from "@/components/AddToSlipModal";
 import { BetRow } from "@/components/BetRow";
 import { betKey, useSavedBets } from "../lib/savedBets";
-import { useModelChoice } from "../lib/modelChoice";
+import { BLEND_WEIGHT } from "../lib/modelChoice";
 import { useRequireLogin } from "@/lib/requireLogin";
 
 function BestBets({ gameId, onOpenPlayer }: { gameId: string; onOpenPlayer: (id: string, name: string) => void }) {
@@ -18,7 +18,6 @@ function BestBets({ gameId, onOpenPlayer }: { gameId: string; onOpenPlayer: (id:
   const requireLogin = useRequireLogin();
   const [slipBet, setSlipBet] = useState<(BetEvaluation & { playerId: string; playerName: string; kalshiUrl?: string }) | null>(null);
   const [addedBets, markAdded] = useSavedBets();
-  const { weight: modelWeight } = useModelChoice();
 
   function load() {
     setLoading(true);
@@ -33,7 +32,7 @@ function BestBets({ gameId, onOpenPlayer }: { gameId: string; onOpenPlayer: (id:
   // grades would be meaningless: list every prop ungraded, biggest gap first.
   const live = !!edges && edges.game_state !== "pre";
   const bets: (BetEvaluation & { playerId: string; playerName: string; teamAbbr: string; kalshiUrl?: string; seasonGames: SeasonGame[]; teammateShots?: TeammateShots | null })[] = (edges?.players ?? [])
-    .flatMap((p) => evaluateBets(p.quotes, p.prediction, modelWeight)
+    .flatMap((p) => evaluateBets(p.quotes, p.prediction, BLEND_WEIGHT)
       .filter((b) => live || b.grade !== "SKIP")
       .map((b) => ({ ...b, playerId: p.id, playerName: p.name, teamAbbr: p.team_abbr,
                      kalshiUrl: p.urls?.[b.prop] && kalshiOrderUrl(p.urls[b.prop], b), seasonGames: p.season_games ?? [],
