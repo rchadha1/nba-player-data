@@ -106,6 +106,10 @@ export function TonightsParlay() {
   const savedAs = Object.keys(saved).find((n) => saved[n].length === legs.length && inBoth(n) === legs.length);
   const overlaps = savedAs ? [] : Object.keys(saved).filter(inBoth);
   const legKey = legs.map((x) => x.ticker).join(",");
+  // Bets the rule would have picked without the skip of tired underdogs (shown, and kept in the notes)
+  const leftOut = data?.status === "ok" && legs.length
+    ? parlayLegs(data, used, builtAt, [], MODE_PROPS[mode], false).slice(0, legs.length).filter((x) => x.tired) : [];
+  const betText = (x: ParlayLeg) => `${x.playerName} ${x.strike + 0.5}+ ${x.prop}`;
 
   // Injured starters on either team, for each bet shown (display only: the rule doesn't use them)
   useEffect(() => {
@@ -156,7 +160,7 @@ export function TonightsParlay() {
           prop:        x.prop,
           line:        x.strike,
           pick:        "OVER" as const,
-          notes:       `Kalshi YES ${x.prop} ${x.strike + 0.5}+ @ ${Math.round(x.ask * 100)}¢ · $${stakeValue} combo pays ${money(payoutValue)}${mode === "points" ? " · points only" : ""}${swapped ? " · swapped" : ""}`,
+          notes:       `Kalshi YES ${x.prop} ${x.strike + 0.5}+ @ ${Math.round(x.ask * 100)}¢ · $${stakeValue} combo pays ${money(payoutValue)}${mode === "points" ? " · points only" : ""}${swapped ? " · swapped" : ""}${leftOut.length ? ` · tired skip left out ${leftOut.map(betText).join(", ")}` : ""}`,
           kalshi_url:  x.pageUrl && kalshiOrderUrl(x.pageUrl, { ticker: x.ticker, side: "YES" }),
         })),
       });
@@ -247,6 +251,11 @@ export function TonightsParlay() {
           {swapped && (
             <p className="px-4 pt-2 text-xs text-muted-foreground">You swapped a bet, so this isn't the rule's first choice. Refresh to start over.</p>
           )}
+          {leftOut.length > 0 && (
+            <p className="px-4 pt-2 text-xs text-muted-foreground">
+              Left out: {leftOut.map((x) => `${betText(x)} (played yesterday, team expected to lose by ${Math.round(-x.margin!)})`).join("; ")}.
+            </p>
+          )}
           {absenceError && (
             <p className="px-4 pt-2 text-xs text-muted-foreground">Couldn't check tonight's injury report for these bets.</p>
           )}
@@ -313,7 +322,7 @@ export function TonightsParlay() {
             </div>
           </div>
           <p className="px-4 py-2 text-[11px] text-muted-foreground border-t">
-            Every bet has to hit. Shown: lines at 81–90¢ hit in 80%+ of the player's games this season and 8+ of the last 10, with steady minutes and no injury listed.
+            Every bet has to hit. Shown: lines at 81–90¢ hit in 80%+ of the player's games this season and 8+ of the last 10, with steady minutes and no injury listed, leaving out players who played yesterday when their team is expected to lose by 5+.
             Skip it if Kalshi pays less than {Math.round(MIN_PAYOUT_SHARE * 100)}% of what the prices add up to. Experimental — not yet proven against real results.
           </p>
         </>

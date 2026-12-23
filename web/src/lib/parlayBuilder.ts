@@ -9,6 +9,11 @@ const MIN_LAST_10 = 8;
 const MIN_MINUTES = 0.9;        // last 3 games' minutes vs the season average
 const ASK_MIN = 81, ASK_MAX = 90, MAX_GAP = 3;   // cents
 const PROPS = ["PTS", "REB", "AST", "3PT", "STL", "BLK", "PTS+REB+AST"];
+/** Players who played yesterday and whose team is expected to lose by this many points or more are
+ *  left out (added 2026-12-22 after Dec 21 lost on LaVine, Zion and Randle: tired teams expected to
+ *  lose had 23% of these bets under 80% of usual minutes, vs 5% otherwise. Replay since Dec 2: never
+ *  fewer parlays won, about one more; not proven, tracked on new nights). */
+const TIRED_MARGIN = 5;
 /** Kalshi prices a parlay below what its bets' prices multiply to; under this share, skip it. */
 export const MIN_PAYOUT_SHARE = 0.95;
 
@@ -29,6 +34,14 @@ export interface ParlayLeg {
   ask: number;
   ticker: string;
   pageUrl?: string;    // the game and stat's page on kalshi.com
+  margin: number | null;   // points his team is expected to win by (negative: lose by)
+  tired: boolean;      // played yesterday and his team is expected to lose by TIRED_MARGIN+
+}
+
+/** "2026-12-20" for a tip on Dec 21, US Eastern. */
+function dayBefore(tipTime: string): string {
+  const day = new Date(tipTime).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  return new Date(Date.parse(`${day}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 }
 
 /** "26DEC12ATLPOR" from KXNBAREB-26DEC12ATLPOR-… (or a saved bet's link containing it). */
@@ -62,15 +75,20 @@ const average = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
  *  a second bet from a game, on the other team (2026-12-13 replay: sharing a game didn't matter,
  *  but teammates hit together slightly less often). Players in an earlier parlay are left out.
  *  Bets in `keep` stay first, and the rest are filled in around them. `props` limits the stats, e.g.
- *  ["PTS"] for the points-only parlay (2026-12-21: points lines passing the rule beat their price). */
+ *  ["PTS"] for the points-only parlay (2026-12-21: points lines passing the rule beat their price).
+ *  `skipTired` false keeps tired underdogs in, to show what the skip left out. */
 export function parlayLegs(data: TonightEdges, used: { games: Set<string>; players: Set<string> }, now: number, keep: ParlayLeg[] = [],
-  props: readonly string[] = PROPS): ParlayLeg[] {
+  props: readonly string[] = PROPS, skipTired = true): ParlayLeg[] {
   const all: ParlayLeg[] = [];
   for (const g of data.games) {
     if (Date.parse(g.tip_time) <= now) continue;
     for (const p of g.players) {
       const games = p.season_games;
       if (p.status !== "Active" || used.players.has(p.name) || games.length < MIN_GAMES) continue;
+      const home = p.team_abbr === g.home_abbr, away = p.team_abbr === g.away_abbr;
+      const margin = g.home_margin == null || (!home && !away) ? null : home ? g.home_margin : -g.home_margin;
+      const tired = margin != null && margin <= -TIRED_MARGIN && p.last_game === dayBefore(g.tip_time);
+      if (tired && skipTired) continue;
       const minutes = games.map((x) => x.MIN);
       if (average(minutes.slice(-3)) < MIN_MINUTES * average(minutes)) continue;
       for (const prop of props) for (const q of p.quotes[prop] ?? []) {
@@ -82,7 +100,7 @@ export function parlayLegs(data: TonightEdges, used: { games: Set<string>; playe
         all.push({
           team: p.team_abbr, gameId: g.id, gameCode: gameCode(q.ticker), gameLabel: `${g.away_short} at ${g.home_short}`, tipTime: g.tip_time,
           playerId: p.id, playerName: p.name, prop, strike: q.strike, hits, games: games.length, last10,
-          bid: q.yes_bid, ask: q.yes_ask, ticker: q.ticker, pageUrl: p.urls?.[prop],
+          bid: q.yes_bid, ask: q.yes_ask, ticker: q.ticker, pageUrl: p.urls?.[prop], margin, tired,
         });
       }
     }

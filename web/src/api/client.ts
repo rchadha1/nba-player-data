@@ -537,6 +537,7 @@ export interface GameEdges {
     quotes: Record<string, KalshiQuote[]>;
     urls: Record<string, string>;   // stat -> kalshi.com page of this game's market
     season_games: SeasonGame[];
+    last_game?: string | null;   // YYYY-MM-DD of his last game this season (tonight's games only)
     prediction: GamePrediction;
   }[];
   failed: string[];
@@ -557,6 +558,7 @@ export interface TonightEdges {
   games: (GameEdges & {
     id: string; tip_time: string; home_abbr: string; away_abbr: string; home_name: string; away_name: string;
     home_short: string; away_short: string;   // "Bulls"
+    home_margin?: number | null;   // points the home team should win by (negative: lose by)
   })[];
   prices_as_of?: number;   // unix seconds of the Kalshi board fetch
 }

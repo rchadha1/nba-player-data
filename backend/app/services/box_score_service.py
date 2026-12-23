@@ -15,7 +15,7 @@ from psycopg2.extras import execute_values
 
 from app.db import get_conn, fetchall, fetchone
 from app.services.nba_service import (
-    _get, get_scoreboard, ESPN_SITE, CURRENT_SEASON, _ESPN_TO_NBA_ABBR, _resolve_nba_team_id, _resolve_espn_id,
+    _get, get_scoreboard, ESPN_SITE, CURRENT_SEASON, _ESPN_TO_NBA_ABBR, _resolve_nba_team_id, _resolve_espn_id, _today_et,
     get_player_team_abbr, get_player_teammates, get_game_roster,
 )
 
@@ -325,6 +325,60 @@ def get_season_games(player_id: str) -> list[dict]:
         """, (_resolve_espn_id(player_id), CURRENT_SEASON))
     return [{"PTS": r["pts"], "REB": r["reb"], "AST": r["ast"], "3PT": r["fg3m"], "STL": r["stl"],
              "BLK": r["blk"], "FTM": r["ftm"], "MIN": r["min"]} for r in rows]
+
+
+def get_last_game_date(player_id: str) -> Optional[str]:
+    """The player's last regular-season game played this season, as YYYY-MM-DD (the same games as
+    get_season_games), so the parlay card can tell he played yesterday."""
+    with get_conn() as conn:
+        row = fetchone(conn, """
+            SELECT max(game_date) AS d FROM box_scores
+            WHERE player_id = ? AND season = ? AND season_type = 2 AND min > 0
+        """, (_resolve_espn_id(player_id), CURRENT_SEASON))
+    return row["d"].isoformat() if row and row["d"] else None
+
+
+_ratings_cache: dict = {"day": None, "ratings": None, "home": 0.0}
+
+
+def expected_home_margin(home_abbr: str, away_abbr: str) -> Optional[float]:
+    """Points the home team should win by (negative: lose by), from this season's scores: each team's
+    average margin adjusted for its opponents and shrunk toward 0 by 5 games, plus the average home
+    edge. Same method as the 2026-12-17 blowout test (money_test_scripts/blowout.py). ESPN team
+    abbreviations, as in box_scores. None before 100 games or for an unknown team."""
+    today = _today_et()
+    if _ratings_cache["day"] != today:
+        with get_conn() as conn:
+            rows = fetchall(conn, """
+                SELECT game_id, team_abbr, max(CAST(is_home AS INTEGER)) AS home, sum(pts) AS pts FROM box_scores
+                WHERE season = ? AND season_type = 2 AND game_date < ? GROUP BY game_id, team_abbr
+            """, (CURRENT_SEASON, today))
+        by_game: dict[str, list[dict]] = {}
+        for r in rows:
+            by_game.setdefault(r["game_id"], []).append(r)
+        games = []
+        for t in by_game.values():
+            if len(t) == 2:
+                h, a = (t[0], t[1]) if t[0]["home"] else (t[1], t[0])
+                games.append((h["team_abbr"], a["team_abbr"], float(h["pts"] - a["pts"])))
+        ratings: Optional[dict] = None
+        home = sum(m for _, _, m in games) / len(games) if games else 0.0
+        if len(games) >= 100:
+            ratings = {}
+            for _ in range(50):
+                total: dict[str, float] = {}
+                count: dict[str, int] = {}
+                for h, a, m in games:
+                    total[h] = total.get(h, 0.0) + m - home + ratings.get(a, 0.0)
+                    total[a] = total.get(a, 0.0) + home - m + ratings.get(h, 0.0)
+                    count[h] = count.get(h, 0) + 1
+                    count[a] = count.get(a, 0) + 1
+                ratings = {t: total[t] / (count[t] + 5) for t in total}
+        _ratings_cache.update(day=today, ratings=ratings, home=home)
+    ratings = _ratings_cache["ratings"]
+    if not ratings or home_abbr not in ratings or away_abbr not in ratings:
+        return None
+    return round(ratings[home_abbr] - ratings[away_abbr] + _ratings_cache["home"], 1)
 
 
 def start_sync_loop(interval_hours: float = 6) -> None:

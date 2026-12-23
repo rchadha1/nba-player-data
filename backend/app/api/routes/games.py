@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from app.core.auth import get_optional_user
 from app.core.config import settings
 from app.services.betting_service import predict_game_performance
-from app.services.box_score_service import get_parlay_absences, get_season_games
+from app.services.box_score_service import expected_home_margin, get_last_game_date, get_parlay_absences, get_season_games
 from app.services import nba_service
 from app.services.pick_log_service import record_picks
 from app.services.kalshi_snapshot_service import snapshot_kalshi_quotes
@@ -118,7 +118,9 @@ def tonight_edges():
             return {"status": "unavailable", "games": []}
         games.append({**edges, "id": g["id"], "tip_time": g["tip_time"], "home_abbr": g["home_abbr"], "away_abbr": g["away_abbr"],
                       "home_name": g["home_name"], "away_name": g["away_name"],
-                      "home_short": g["home_short"], "away_short": g["away_short"]})
+                      "home_short": g["home_short"], "away_short": g["away_short"],
+                      # For the parlay card's skip of tired underdogs (2026-12-22)
+                      "home_margin": expected_home_margin(g["home_abbr"], g["away_abbr"])})
     print(f"[edges] tonight: {len(games)} games in {time.time() - t0:.1f}s")
     # When the shared Kalshi board was fetched — prices can be up to its 5-minute cache old
     return {"status": "ok", "games": games, "prices_as_of": nba_service._kalshi_cache_ts}
@@ -160,7 +162,8 @@ def _compute_edges(game_id: str) -> Optional[dict]:
             is_home=team["home_away"] == "home" if team.get("home_away") else None,
         )
         return {"id": p["id"], "name": p["name"], "team_abbr": team["abbr"], "status": p["status"],
-                "prediction": prediction, "season_games": get_season_games(p["id"])}
+                "prediction": prediction, "season_games": get_season_games(p["id"]),
+                "last_game": get_last_game_date(p["id"])}
 
     players, failed = [], []
     with ThreadPoolExecutor(max_workers=_EDGES_WORKERS) as pool:
