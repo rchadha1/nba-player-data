@@ -66,7 +66,7 @@ export function TopPicks() {
         <div className="flex flex-col">
           <span className="text-sm font-semibold">Top Picks tonight</span>
           <span className="text-xs text-muted-foreground">
-            Bets our model likes that the player's season also backs
+            Picks our model likes that the player's season also backs
             {pricesAge != null && ` · prices from ${pricesAge < 1 ? "just now" : `${pricesAge} min ago`}`}
           </span>
         </div>
@@ -117,7 +117,7 @@ export function TopPicks() {
       )}
       {!loading && data?.status === "ok" && picks.length > 0 && (
         <p className="px-4 py-2 text-[11px] text-muted-foreground border-t">
-          Shown: Solid and Strong bets with a model chance of {Math.round(TOP_PICK_MIN_PROB * 100)}% or more, where the player's season record beats Kalshi's price by {Math.round(TOP_PICK_GAP * 100)}+ points.
+          Shown: Solid and Strong picks with a model chance of {Math.round(TOP_PICK_MIN_PROB * 100)}% or more, where the player's season record beats Kalshi's price by {Math.round(TOP_PICK_GAP * 100)}+ points.
           Experimental — not yet proven against real results.
         </p>
       )}

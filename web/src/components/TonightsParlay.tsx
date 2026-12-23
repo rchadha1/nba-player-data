@@ -132,7 +132,7 @@ export function TonightsParlay() {
     const taken = { games: used.games, players: new Set([...used.players, out.playerName]) };
     const next = parlayLegs(data!, taken, Date.now(), legs.filter((x) => x !== out), MODE_PROPS[mode]);
     if (next.length < legs.length) {
-      setError(`No other bet fits the rule right now, so there's nothing to swap ${out.playerName} for.`);
+      setError(`No other pick fits the rule right now, so there's nothing to swap ${out.playerName} for.`);
       return;
     }
     setError("");
@@ -166,7 +166,7 @@ export function TonightsParlay() {
       });
       setSaved((all) => ({ ...all, [name]: legs.map((x) => x.ticker) }));
     } catch {
-      setError("Couldn't save this parlay. Check your Bets page before trying again, in case it was saved.");
+      setError("Couldn't save this parlay. Check your Picks page before trying again, in case it was saved.");
     } finally {
       setSaving(false);
     }
@@ -208,7 +208,7 @@ export function TonightsParlay() {
       )}
       {!loading && data?.status === "ok" && best.length < 3 && (
         <p className="px-4 py-3 text-sm text-muted-foreground">
-          No parlay right now: it needs 3 {mode === "points" ? "points bets" : "bets"} that pass the rule{second && ", from players you haven't used"}, and there {best.length === 1 ? "is" : "are"} only {best.length}.
+          No parlay right now: it needs 3 {mode === "points" ? "points picks" : "picks"} that pass the rule{second && ", from players you haven't used"}, and there {best.length === 1 ? "is" : "are"} only {best.length}.
           {second && <> {reuseButton}</>}
         </p>
       )}
@@ -220,7 +220,7 @@ export function TonightsParlay() {
               {([3, 5] as const).map((n) => (
                 <button key={n} onClick={() => { setSize(n); setPayout(""); }} disabled={best.length < n || saving} aria-pressed={legs.length === n}
                   className={`px-3 py-1.5 font-semibold transition-colors disabled:opacity-40 ${legs.length === n ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>
-                  {n} bets
+                  {n} picks
                 </button>
               ))}
             </div>
@@ -230,26 +230,26 @@ export function TonightsParlay() {
             </span>
           </div>
           {best.length < 5 && (
-            <p className="px-4 pt-2 text-xs text-muted-foreground">Only {best.length} bets fit the rule right now, so 5 isn't available. More may open up as Kalshi posts lines.</p>
+            <p className="px-4 pt-2 text-xs text-muted-foreground">Only {best.length} picks fit the rule right now, so 5 isn't available. More may open up as Kalshi posts lines.</p>
           )}
           {second && (
             <p className="px-4 pt-2 text-xs text-amber-600 dark:text-amber-400">
-              Second choice: this leaves out players you've already used, so the bets may be weaker. {reuseButton}
+              Second choice: this leaves out players you've already used, so the picks may be weaker. {reuseButton}
             </p>
           )}
           {shared && (
             <p className="px-4 pt-2 text-xs text-amber-600 dark:text-amber-400">
-              Some of these bets share a game. Kalshi may pay less for that, so check the payout below.
+              Some of these picks share a game. Kalshi may pay less for that, so check the payout below.
             </p>
           )}
 
           {overlaps.map((n) => (
             <p key={n} className="px-4 pt-2 text-xs text-amber-600 dark:text-amber-400">
-              {inBoth(n)} of these bets {inBoth(n) === 1 ? "is" : "are"} also in "{n}". If one misses, both parlays lose.
+              {inBoth(n)} of these picks {inBoth(n) === 1 ? "is" : "are"} also in "{n}". If one misses, both parlays lose.
             </p>
           ))}
           {swapped && (
-            <p className="px-4 pt-2 text-xs text-muted-foreground">You swapped a bet, so this isn't the rule's first choice. Refresh to start over.</p>
+            <p className="px-4 pt-2 text-xs text-muted-foreground">You swapped a pick, so this isn't the rule's first choice. Refresh to start over.</p>
           )}
           {leftOut.length > 0 && (
             <p className="px-4 pt-2 text-xs text-muted-foreground">
@@ -257,7 +257,7 @@ export function TonightsParlay() {
             </p>
           )}
           {absenceError && (
-            <p className="px-4 pt-2 text-xs text-muted-foreground">Couldn't check tonight's injury report for these bets.</p>
+            <p className="px-4 pt-2 text-xs text-muted-foreground">Couldn't check tonight's injury report for these picks.</p>
           )}
 
           <div className="divide-y mt-2">
@@ -284,7 +284,7 @@ export function TonightsParlay() {
                     </a>
                   ) : <span className="text-xs font-semibold">{Math.round(x.ask * 100)}¢</span>}
                   {!savedAs && (
-                    <button onClick={() => swap(x)} aria-label={`Swap ${x.playerName}`} title="Replace this bet with the next best one" className={button}>Swap</button>
+                    <button onClick={() => swap(x)} aria-label={`Swap ${x.playerName}`} title="Replace this pick with the next best one" className={button}>Swap</button>
                   )}
                 </div>
               </div>
@@ -293,13 +293,13 @@ export function TonightsParlay() {
 
           <div className="px-4 py-3 border-t flex flex-col gap-2">
             {savedAs ? (
-              <p className="text-sm text-emerald-600 dark:text-emerald-400">Saved to your Bets page as "{savedAs}".</p>
+              <p className="text-sm text-emerald-600 dark:text-emerald-400">Saved to your Picks page as "{savedAs}".</p>
             ) : (
               <>
                 <p className="text-xs text-muted-foreground">Build it as one parlay on Kalshi, then check what it pays before you place it.</p>
                 <div className="flex flex-wrap items-end gap-3">
                   <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                    Your bet ($)
+                    Your pick ($)
                     <input className={field} type="number" min="0" step="any" inputMode="decimal" value={stake} onChange={(e) => setStake(e.target.value)} />
                   </label>
                   <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -317,12 +317,12 @@ export function TonightsParlay() {
               </>
             )}
             <div className="flex flex-wrap gap-2">
-              {!savedAs && <button onClick={save} disabled={!offered || saving} className={button}>{saving ? "Saving…" : "I placed it, save to Bets"}</button>}
+              {!savedAs && <button onClick={save} disabled={!offered || saving} className={button}>{saving ? "Saving…" : "I placed it, save to Picks"}</button>}
               <button onClick={() => build({ games: [...used.games, ...legs.map((x) => x.gameCode)], players: [...used.players, ...legs.map((x) => x.playerName)] })} className={button}>Build another</button>
             </div>
           </div>
           <p className="px-4 py-2 text-[11px] text-muted-foreground border-t">
-            Every bet has to hit. Shown: lines at 81–90¢ hit in 80%+ of the player's games this season and 8+ of the last 10, with steady minutes and no injury listed, leaving out players who played yesterday when their team is expected to lose by 5+.
+            Every pick has to hit. Shown: lines at 81–90¢ hit in 80%+ of the player's games this season and 8+ of the last 10, with steady minutes and no injury listed, leaving out players who played yesterday when their team is expected to lose by 5+.
             Skip it if Kalshi pays less than {Math.round(MIN_PAYOUT_SHARE * 100)}% of what the prices add up to. Experimental — not yet proven against real results.
           </p>
         </>

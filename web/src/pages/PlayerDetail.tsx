@@ -577,14 +577,14 @@ export default function PlayerDetail() {
                         return (
                           <div className="mb-4 rounded-lg border border-border overflow-hidden">
                             <div className="px-4 py-2.5 bg-muted/50 border-b">
-                              <span className="text-sm font-semibold">Suggested Bets</span>
+                              <span className="text-sm font-semibold">Suggested Picks</span>
                             </div>
                             <div className="px-4 py-2.5 border-b bg-muted flex items-center gap-4 flex-wrap">
                               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mr-1">Grade Key</span>
                               {([
                                 ["STRONG", "+10¢ or more per contract"],
                                 ["SOLID",  "+6¢ or more"],
-                                ["LEAN",   "+4¢ or more, bet small"],
+                                ["LEAN",   "+4¢ or more, pick small"],
                               ] as [string, string][]).map(([grade, desc]) => (
                                 <span key={grade} className="flex items-center gap-1.5 text-xs">
                                   <span className={`font-bold px-2 py-0.5 rounded ${gradeStyle[grade]}`}>{grade}</span>
@@ -598,7 +598,7 @@ export default function PlayerDetail() {
                             {live && (
                               <p className="px-4 py-2.5 text-xs text-yellow-800 dark:text-yellow-300 bg-yellow-50 dark:bg-yellow-950/40 border-b">
                                 {ppGameState === "in" ? "Game in progress" : "Game finished"} — Kalshi prices are live and react to the game, but this
-                                projection is pregame and doesn't know the game state. Bets are not graded; compare at your own judgment.
+                                projection is pregame and doesn't know the game state. Picks are not graded; compare at your own judgment.
                               </p>
                             )}
                             {visible.length === 0 ? (
@@ -823,7 +823,7 @@ export default function PlayerDetail() {
                                     {row.series_reversal && (
                                       <span
                                         className="ml-1.5 text-xs font-bold text-orange-500 cursor-default"
-                                        title={`Opponent adjustment detected: last game ${row.series_reversal.last} vs prior avg ${row.series_reversal.prior_avg} — treat OVER bets on this prop with caution`}
+                                        title={`Opponent adjustment detected: last game ${row.series_reversal.last} vs prior avg ${row.series_reversal.prior_avg} — treat OVER picks on this prop with caution`}
                                       >
                                         ↓adj
                                       </span>

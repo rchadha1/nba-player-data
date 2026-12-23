@@ -63,7 +63,7 @@ export function ParlayForm({ bet, playerId, playerName, kalshiUrl, gameLabel, fa
     } catch (err) {
       setError(err instanceof Error && err.message.startsWith("API error 409")
         ? "You already have a parlay with that name. Choose a different name."
-        : "Couldn't save this bet. Check your Bets page before trying again, in case it was saved.");
+        : "Couldn't save this pick. Check your Picks page before trying again, in case it was saved.");
     } finally {
       setSaving(false);
     }
@@ -74,7 +74,7 @@ export function ParlayForm({ bet, playerId, playerName, kalshiUrl, gameLabel, fa
       <select className={field} value={selected} aria-label="Parlay"
         onChange={e => { setSelected(e.target.value); setError(""); }}>
         <option value="">+ New parlay</option>
-        {open.map(([n, l]) => <option key={n} value={n}>{n} ({l.length} {l.length === 1 ? "bet" : "bets"})</option>)}
+        {open.map(([n, l]) => <option key={n} value={n}>{n} ({l.length} {l.length === 1 ? "pick" : "picks"})</option>)}
       </select>
 
       {!selected && (
@@ -98,14 +98,14 @@ export function ParlayForm({ bet, playerId, playerName, kalshiUrl, gameLabel, fa
 
       {duplicate && (
         <p className="text-xs text-amber-600 dark:text-amber-400">
-          This parlay already has a {bet.prop} bet on {playerName}. Choose another parlay or start a new one.
+          This parlay already has a {bet.prop} pick on {playerName}. Choose another parlay or start a new one.
         </p>
       )}
       {error && <p className="text-xs text-red-500">{error}</p>}
 
       <p className="text-xs text-muted-foreground">
-        To add more bets, click Add to Slip on each one and choose this parlay. This only tracks the parlay:
-        place it on Kalshi yourself, where the price may be different from multiplying each bet's price.
+        To add more picks, click Add to Slip on each one and choose this parlay. This only tracks the parlay:
+        place it on Kalshi yourself, where the price may be different from multiplying each pick's price.
       </p>
 
       <Button type="submit" disabled={saving || duplicate || (!selected && !name.trim())}>

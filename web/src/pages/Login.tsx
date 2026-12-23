@@ -9,7 +9,7 @@ export default function Login() {
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "60vh", gap: 24 }}>
       <div style={{ textAlign: "center" }}>
-        <h1 style={{ fontSize: 28, fontWeight: 700, marginBottom: 8 }}>NBA Betting Analytics</h1>
+        <h1 style={{ fontSize: 28, fontWeight: 700, marginBottom: 8 }}>NBA Player Data</h1>
         <p style={{ color: "var(--muted-foreground)", fontSize: 14 }}>Sign in to track your picks and predictions</p>
       </div>
       <button

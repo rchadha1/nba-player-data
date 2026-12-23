@@ -166,7 +166,7 @@ export function AddToSlipModal({ bet, playerId, playerName, kalshiUrl, gameId, o
     >
       <div className="relative w-full max-w-md bg-background border border-border rounded-2xl shadow-xl flex flex-col max-h-[90vh]">
         <div className="flex items-center justify-between px-5 py-3 border-b border-border shrink-0">
-          <span className="font-semibold text-sm">Add to Bet Slip</span>
+          <span className="font-semibold text-sm">Add to Pick Slip</span>
           <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
             <X className="h-4 w-4" />
           </button>
@@ -208,7 +208,7 @@ export function AddToSlipModal({ bet, playerId, playerName, kalshiUrl, gameId, o
         <form onSubmit={handleSubmit} className="px-5 py-4 grid grid-cols-2 gap-2 overflow-y-auto">
           {savedToday && (
             <p className="col-span-2 text-xs text-amber-600 dark:text-amber-400">
-              You already saved a straight {bet.prop} bet on {playerName} today. Saving this will add another one.
+              You already saved a straight {bet.prop} pick on {playerName} today. Saving this will add another one.
             </p>
           )}
 

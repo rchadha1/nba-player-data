@@ -140,7 +140,7 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
           {/* kalshi.com hides some No buttons by a rule it doesn't publish; the order link then opens on Yes */}
           {b.side === "NO" && (
             <span className="text-[11px] text-amber-600 dark:text-amber-400">
-              If Kalshi opens this on Yes, the No isn't offered on Kalshi's website right now. Don't buy the Yes; skip this bet.
+              If Kalshi opens this on Yes, the No isn't offered on Kalshi's website right now. Don't buy the Yes; skip this pick.
             </span>
           )}
           {!live && b.warnings.map((w, i) => (
@@ -175,7 +175,7 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
               href={pm.url}
               target="_blank"
               rel="noopener noreferrer"
-              title="Opens the game on Polymarket. Find this bet under Player Props."
+              title="Opens the game on Polymarket. Find this pick under Player Props."
               className="flex-auto sm:flex-none text-center whitespace-nowrap text-xs font-semibold px-1 sm:px-2.5 py-1 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             >
               Polymarket ↗
@@ -194,7 +194,7 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
           </button>
           <button
             onClick={() => setExpanded((e) => !e)}
-            aria-label={expanded ? "Hide details" : "Why this bet"}
+            aria-label={expanded ? "Hide details" : "Why this pick"}
             className="absolute top-0 right-0 sm:static text-xs px-1.5 py-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
           >
             {expanded ? "▴" : "▾"}
@@ -208,12 +208,12 @@ export function BetRow({ bet: b, playerName, showName = true, subtitle, onPlayer
           {r.n > 0 && <Bar label="This season" pct={r.hits / r.n} note={`(${r.hits}/${r.n})`} />}
           <p className="text-xs text-muted-foreground mt-1">
             {live ? (
-              <>The game has started: Kalshi's price reacts to it, but our model is from before tip-off, so this bet isn't graded.</>
+              <>The game has started: Kalshi's price reacts to it, but our model is from before tip-off, so this pick isn't graded.</>
             ) : (
               <>
                 Our model thinks this hits more often than Kalshi's price suggests
                 {backed ? ", and the player's games this season back it too." : r.low ? ", but the player's games this season don't back it." : "."}
-                {" "}Expected profit: about {b.prob * kalshiPayout(1, b.price) - 1 >= 0 ? "+" : ""}{Math.round((b.prob * kalshiPayout(1, b.price) - 1) * 100)}¢ per $1 bet.
+                {" "}Expected profit: about {b.prob * kalshiPayout(1, b.price) - 1 >= 0 ? "+" : ""}{Math.round((b.prob * kalshiPayout(1, b.price) - 1) * 100)}¢ per $1 pick.
                 Prices move — if Kalshi's order panel shows ${STAKE} paying less than the "still worth it" amount, skip it.
               </>
             )}

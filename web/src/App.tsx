@@ -25,8 +25,8 @@ function NavBar() {
       <NavLink to="/" end className={({ isActive }) => isActive ? "text-sm md:text-base font-semibold" : "text-sm md:text-base text-muted-foreground hover:text-foreground"}>
         Players
       </NavLink>
-      <NavLink to="/bets" className={({ isActive }) => isActive ? "text-sm md:text-base font-semibold" : "text-sm md:text-base text-muted-foreground hover:text-foreground"}>
-        Bets
+      <NavLink to="/picks" className={({ isActive }) => isActive ? "text-sm md:text-base font-semibold" : "text-sm md:text-base text-muted-foreground hover:text-foreground"}>
+        Picks
       </NavLink>
       <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 12 }}>
         <div className="flex rounded border border-border overflow-hidden text-xs" title="Blend = 90% model, 10% Kalshi's price">
@@ -75,7 +75,8 @@ function AppRoutes() {
         <Route path="/" element={<PlayerSearch />} />
         <Route path="/players/:playerId" element={<PlayerDetail />} />
         <Route path="/games/:gameId" element={<GameRosterPage />} />
-        <Route path="/bets" element={<ProtectedRoute><Bets /></ProtectedRoute>} />
+        <Route path="/picks" element={<ProtectedRoute><Bets /></ProtectedRoute>} />
+        <Route path="/bets" element={<Navigate to="/picks" replace />} />
       </Routes>
     </div>
   );

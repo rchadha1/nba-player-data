@@ -260,7 +260,7 @@ export default function Bets() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Bet Picks</h1>
+      <h1 className="text-2xl font-bold">Picks</h1>
 
       {stats && stats.total > 0 && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -579,7 +579,7 @@ function PickTable({ picks, onEdit, onDelete, onAnalyze }: {
                 {parlay && (
                   <span className={cn("text-sm", resultColor(parlayResult))}>
                     {parlayResult === "VOID" ? "VOID (check Kalshi)"
-                      : parlayResult ?? (gpicks.length < 2 ? "needs 2+ bets" : "pending")}
+                      : parlayResult ?? (gpicks.length < 2 ? "needs 2+ picks" : "pending")}
                   </span>
                 )}
                 {!parlay && nSettled > 0 && <span className="text-xs text-muted-foreground">{wins}W / {losses}L</span>}

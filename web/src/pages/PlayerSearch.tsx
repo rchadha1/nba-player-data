@@ -108,7 +108,7 @@ export default function PlayerSearch() {
       <div className="mb-10 text-center space-y-3">
         <div className="inline-flex items-center gap-2 bg-primary/10 text-primary text-xs font-semibold px-3 py-1.5 rounded-full mb-2 tracking-wide uppercase">
           <TrendingUp className="h-3.5 w-3.5" />
-          NBA Betting Analytics
+          NBA Player Data
         </div>
         <h1 className="text-5xl font-extrabold tracking-tight leading-none">
           Find a Player

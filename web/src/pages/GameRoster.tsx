@@ -25,7 +25,7 @@ function BestBets({ gameId, onOpenPlayer }: { gameId: string; onOpenPlayer: (id:
     setError("");
     api.getGameEdges(gameId)
       .then(setEdges)
-      .catch(() => setError("Failed to load best bets."))
+      .catch(() => setError("Failed to load best picks."))
       .finally(() => setLoading(false));
   }
 
@@ -43,13 +43,13 @@ function BestBets({ gameId, onOpenPlayer }: { gameId: string; onOpenPlayer: (id:
   return (
     <div className="mb-6 rounded-xl border border-border overflow-hidden bg-card">
       <div className="px-4 py-2.5 bg-muted/50 border-b flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold">Best Bets</span>
+        <span className="text-sm font-semibold">Best Picks</span>
         {!loading && (
           <button
             onClick={load}
             className="text-xs font-semibold px-2.5 py-1 rounded border border-primary/40 text-primary hover:bg-primary hover:text-primary-foreground transition-colors"
           >
-            {edges ? "Refresh" : "Find best bets"}
+            {edges ? "Refresh" : "Find best picks"}
           </button>
         )}
       </div>
@@ -66,7 +66,7 @@ function BestBets({ gameId, onOpenPlayer }: { gameId: string; onOpenPlayer: (id:
       {!loading && edges?.status === "ok" && live && (
         <p className="px-4 py-2.5 text-xs text-yellow-800 dark:text-yellow-300 bg-yellow-50 dark:bg-yellow-950/40 border-b">
           {edges.game_state === "in" ? "Game in progress" : "Game finished"} — Kalshi prices are live and react to the game, but these
-          projections are pregame and don't know the game state. Bets are not graded; compare at your own judgment.
+          projections are pregame and don't know the game state. Picks are not graded; compare at your own judgment.
         </p>
       )}
       {!loading && edges?.status === "ok" && (
