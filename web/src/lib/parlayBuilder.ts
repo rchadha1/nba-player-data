@@ -52,12 +52,12 @@ export function gameCode(tickerOrUrl: string): string {
 // kalshi.com's names for teams in its combo page links, by ticker code. Only ones copied from real
 // links: Kalshi's names don't follow the tickers (NYK is "ny-knicks"), so don't guess the others.
 const COMBO_TEAMS: Record<string, string> = {
-  BKN: "bkn-nets", BOS: "bos-celtics", CHA: "cha-hornets", CHI: "chi-bulls", CLE: "cle-cavaliers",
-  DET: "det-pistons", GSW: "gs-warriors", HOU: "hou-rockets", LAC: "la-clippers", LAL: "la-lakers",
-  MEM: "mem-grizzlies", MIA: "mia-heat", MIL: "mil-bucks", MIN: "min-timberwolves", NOP: "nop-pelicans",
-  NYK: "ny-knicks", OKC: "okc-thunder", ORL: "orl-magic", PHX: "phx-suns", SAC: "sac-kings",
-  SAS: "sa-spurs", TOR: "tor-raptors", UTA: "uta-jazz", WAS: "was-wizards",
-  // Not checked yet: ATL, DAL, DEN, IND, PHI, POR
+  ATL: "atl-hawks", BKN: "bkn-nets", BOS: "bos-celtics", CHA: "cha-hornets", CHI: "chi-bulls",
+  CLE: "cle-cavaliers", DAL: "dal-mavericks", DEN: "den-nuggets", DET: "det-pistons", GSW: "gs-warriors",
+  HOU: "hou-rockets", IND: "ind-pacers", LAC: "la-clippers", LAL: "la-lakers", MEM: "mem-grizzlies",
+  MIA: "mia-heat", MIL: "mil-bucks", MIN: "min-timberwolves", NOP: "nop-pelicans", NYK: "ny-knicks",
+  OKC: "okc-thunder", ORL: "orl-magic", PHI: "phi-76ers", PHX: "phx-suns", POR: "por-trail-blazers",
+  SAC: "sac-kings", SAS: "sa-spurs", TOR: "tor-raptors", UTA: "uta-jazz", WAS: "was-wizards",
 };
 
 /** kalshi.com's combo page for the game's player props, from a game code like 26DEC18NYKWAS
