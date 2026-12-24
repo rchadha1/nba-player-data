@@ -106,6 +106,9 @@ export function TonightsParlay() {
   const savedAs = Object.keys(saved).find((n) => saved[n].length === legs.length && inBoth(n) === legs.length);
   const overlaps = savedAs ? [] : Object.keys(saved).filter(inBoth);
   const legKey = legs.map((x) => x.ticker).join(",");
+  // Build another leaves out the bets shown, but when they overlap a saved parlay (e.g. the 5-bet
+  // version of a saved 3), only the saved ones: the rest weren't placed (2026-12-23)
+  const another = overlaps.length ? legs.filter((x) => overlaps.some((n) => saved[n].includes(x.ticker))) : legs;
   // Bets the rule would have picked without the skip of tired underdogs (shown, and kept in the notes)
   const leftOut = data?.status === "ok" && legs.length
     ? parlayLegs(data, used, builtAt, [], MODE_PROPS[mode], false).slice(0, legs.length).filter((x) => x.tired) : [];
@@ -318,7 +321,7 @@ export function TonightsParlay() {
             )}
             <div className="flex flex-wrap gap-2">
               {!savedAs && <button onClick={save} disabled={!offered || saving} className={button}>{saving ? "Saving…" : "I placed it, save to Picks"}</button>}
-              <button onClick={() => build({ games: [...used.games, ...legs.map((x) => x.gameCode)], players: [...used.players, ...legs.map((x) => x.playerName)] })} className={button}>Build another</button>
+              <button onClick={() => build({ games: [...used.games, ...another.map((x) => x.gameCode)], players: [...used.players, ...another.map((x) => x.playerName)] })} className={button}>Build another</button>
             </div>
           </div>
           <p className="px-4 py-2 text-[11px] text-muted-foreground border-t">
