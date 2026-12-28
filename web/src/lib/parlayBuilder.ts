@@ -79,16 +79,30 @@ const average = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
  *  `skipTired` false keeps tired underdogs in, to show what the skip left out. */
 export function parlayLegs(data: TonightEdges, used: { games: Set<string>; players: Set<string> }, now: number, keep: ParlayLeg[] = [],
   props: readonly string[] = PROPS, skipTired = true): ParlayLeg[] {
+  const all = passingLines(data, now, props).filter((x) => !used.players.has(x.playerName) && !(x.tired && skipTired));
+  const legs = [...keep];
+  const sameGame = (x: ParlayLeg) => legs.filter((y) => y.gameCode === x.gameCode);
+  const rounds = [
+    (x: ParlayLeg) => !sameGame(x).length && !used.games.has(x.gameCode),
+    (x: ParlayLeg) => !sameGame(x).length,
+    (x: ParlayLeg) => sameGame(x).length === 1 && sameGame(x)[0].team !== x.team,
+  ];
+  for (const fits of rounds) for (const x of all) if (legs.length < 5 && fits(x)) legs.push(x);
+  return legs;
+}
+
+/** Every line passing the rule for games not yet started, best first, tired underdogs included
+ *  (flagged `tired`). Also recorded with each parlay the card builds, for the nightly analysis. */
+export function passingLines(data: TonightEdges, now: number, props: readonly string[] = PROPS): ParlayLeg[] {
   const all: ParlayLeg[] = [];
   for (const g of data.games) {
     if (Date.parse(g.tip_time) <= now) continue;
     for (const p of g.players) {
       const games = p.season_games;
-      if (p.status !== "Active" || used.players.has(p.name) || games.length < MIN_GAMES) continue;
+      if (p.status !== "Active" || games.length < MIN_GAMES) continue;
       const home = p.team_abbr === g.home_abbr, away = p.team_abbr === g.away_abbr;
       const margin = g.home_margin == null || (!home && !away) ? null : home ? g.home_margin : -g.home_margin;
       const tired = margin != null && margin <= -TIRED_MARGIN && p.last_game === dayBefore(g.tip_time);
-      if (tired && skipTired) continue;
       const minutes = games.map((x) => x.MIN);
       if (average(minutes.slice(-3)) < MIN_MINUTES * average(minutes)) continue;
       for (const prop of props) for (const q of p.quotes[prop] ?? []) {
@@ -110,15 +124,7 @@ export function parlayLegs(data: TonightEdges, used: { games: Set<string>; playe
   all.sort((a, b) => b.hits / b.games - a.hits / a.games || b.last10 - a.last10
     || (cents(a.ask) - cents(a.bid)) - (cents(b.ask) - cents(b.bid)) || b.games - a.games
     || (text(a) < text(b) ? -1 : 1));
-  const legs = [...keep];
-  const sameGame = (x: ParlayLeg) => legs.filter((y) => y.gameCode === x.gameCode);
-  const rounds = [
-    (x: ParlayLeg) => !sameGame(x).length && !used.games.has(x.gameCode),
-    (x: ParlayLeg) => !sameGame(x).length,
-    (x: ParlayLeg) => sameGame(x).length === 1 && sameGame(x)[0].team !== x.team,
-  ];
-  for (const fits of rounds) for (const x of all) if (legs.length < 5 && fits(x)) legs.push(x);
-  return legs;
+  return all;
 }
 
 /** Chance every bet hits by Kalshi's own prices (bid-ask midpoints multiplied). */

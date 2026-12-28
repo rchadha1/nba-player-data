@@ -3,7 +3,7 @@ import { api } from "@/api/client";
 import type { ParlayAbsence, TonightEdges } from "@/api/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { kalshiOrderUrl } from "@/lib/betEvaluator";
-import { comboUrl, gameCode, MIN_PAYOUT_SHARE, minPayout, parlayChance, parlayLegs } from "@/lib/parlayBuilder";
+import { comboUrl, gameCode, MIN_PAYOUT_SHARE, minPayout, parlayChance, parlayLegs, passingLines } from "@/lib/parlayBuilder";
 import type { ParlayLeg } from "@/lib/parlayBuilder";
 import { defaultName, tickerDate } from "@/lib/parlayNames";
 import { useRequireLogin } from "@/lib/requireLogin";
@@ -113,6 +113,17 @@ export function TonightsParlay() {
   const leftOut = data?.status === "ok" && legs.length
     ? parlayLegs(data, used, builtAt, [], MODE_PROPS[mode], false).slice(0, legs.length).filter((x) => x.tired) : [];
   const betText = (x: ParlayLeg) => `${x.playerName} ${x.strike + 0.5}+ ${x.prop}`;
+
+  // Record every suggestion (build, refresh, Build another, swap, mode switch) with all the lines
+  // passing the rule right then, so the nightly analysis grades what the card showed (2026-12-27)
+  useEffect(() => {
+    if (!session || data?.status !== "ok" || !best.length) return;
+    api.logParlaySuggestion({
+      mode, swapped, used_players: [...used.players], used_games: [...used.games], suggested: best.map((x) => x.ticker),
+      pool: passingLines(data, Date.now()).map((x) => ({ ...x, pageUrl: undefined })),   // undefined isn't sent
+    }).catch(() => {});   // a missed record isn't worth bothering the user about
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [best]);
 
   // Injured starters on either team, for each bet shown (display only: the rule doesn't use them)
   useEffect(() => {

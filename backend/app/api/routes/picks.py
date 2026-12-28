@@ -1,3 +1,6 @@
+import json
+import re
+from datetime import datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -102,6 +105,32 @@ def create_parlay(req: CreateParlayRequest, user: dict = Depends(get_current_use
     with get_conn() as conn:
         return [_insert_pick(conn, p.model_copy(update={"parlay": req.name, "new_parlay": i == 0}), user["id"])
                 for i, p in enumerate(req.picks)]
+
+
+class ParlaySuggestionRequest(BaseModel):
+    mode: str = Field(pattern=r"^(all|points)$")
+    swapped: bool
+    used_players: list[str] = Field(max_length=100)
+    used_games: list[str] = Field(max_length=100)
+    suggested: list[str] = Field(min_length=1, max_length=5)   # tickers, best first
+    pool: list[dict] = Field(max_length=500)                   # every line passing the rule at that moment
+
+
+@router.post("/parlay-suggestions")
+def log_parlay_suggestion(req: ParlaySuggestionRequest, user: dict = Depends(get_current_user)):
+    """Records a parlay Tonight's Parlay showed, for the nightly analysis (2026-12-27): the closing-price
+    replay matched the card's first parlay on 0 of 14 nights, so grade what the card actually showed."""
+    code = re.search(r"-(\d{2}[A-Z]{3}\d{2})", req.suggested[0])
+    if not code:
+        raise HTTPException(status_code=422, detail="Not a Kalshi ticker")
+    game_date = datetime.strptime(code[1], "%y%b%d").date()
+    with get_conn() as conn:
+        execute(conn, """
+            INSERT INTO parlay_suggestions (user_id, game_date, mode, swapped, used_players, used_games, suggested, pool)
+            VALUES (?,?,?,?,?,?,?,?)
+        """, (user["id"], game_date, req.mode, req.swapped, json.dumps(req.used_players), json.dumps(req.used_games),
+              json.dumps(req.suggested), json.dumps(req.pool)))
+    return {"ok": True}
 
 
 @router.get("")

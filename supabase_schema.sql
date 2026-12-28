@@ -237,6 +237,24 @@ ALTER TABLE public.model_pick_history ADD COLUMN IF NOT EXISTS warnings TEXT;
 
 ALTER TABLE public.model_pick_history ENABLE ROW LEVEL SECURITY;
 
+-- Every parlay Tonight's Parlay showed a signed-in user (build, refresh, Build another, swap, mode
+-- switch), with every line passing the rule at that moment, so the nightly analysis grades what the
+-- card actually suggested (the closing-price replay rarely matches it). Added 2026-12-27.
+CREATE TABLE IF NOT EXISTS public.parlay_suggestions (
+  id           BIGSERIAL   PRIMARY KEY,
+  user_id      UUID        NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  built_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  game_date    DATE        NOT NULL,        -- from the first suggested ticker
+  mode         TEXT        NOT NULL,        -- all / points
+  swapped      BOOLEAN     NOT NULL,
+  used_players JSONB       NOT NULL,        -- left out as already used (saved parlays, Build another)
+  used_games   JSONB       NOT NULL,
+  suggested    JSONB       NOT NULL,        -- tickers, best first: the 3-bet is the first 3, the 5-bet the first 5
+  pool         JSONB       NOT NULL         -- every line passing the rule, best first, tired underdogs flagged
+);
+
+ALTER TABLE public.parlay_suggestions ENABLE ROW LEVEL SECURITY;
+
 
 -- ─── Indexes ─────────────────────────────────────────────────────────────────
 CREATE INDEX IF NOT EXISTS box_scores_opp_date_idx    ON public.box_scores(opp_abbr, game_date);

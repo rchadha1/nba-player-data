@@ -737,6 +737,10 @@ export const api = {
   getTonightEdges: () =>
     request<TonightEdges>("/api/games/tonight-edges"),
 
+  /** Records what Tonight's Parlay suggested and every line passing its rule (needs sign-in). */
+  logParlaySuggestion: (body: { mode: string; swapped: boolean; used_players: string[]; used_games: string[]; suggested: string[]; pool: object[] }) =>
+    request<{ ok: boolean }>("/api/picks/parlay-suggestions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+
   getSeriesFlow: (athleteId: string) =>
     request<SeriesFlowData>(`/api/bets/series-flow/${athleteId}`),
 };
