@@ -128,6 +128,7 @@ CREATE TABLE IF NOT EXISTS public.box_scores (
 
 ALTER TABLE public.box_scores ADD COLUMN IF NOT EXISTS is_home BOOLEAN;   -- player's team was home
 ALTER TABLE public.box_scores ADD COLUMN IF NOT EXISTS won BOOLEAN;       -- player's team won
+ALTER TABLE public.box_scores ADD COLUMN IF NOT EXISTS team_quarters SMALLINT[];  -- player's team points by quarter (overtimes after Q4); saved from 2026-12-30, earlier games NULL
 ALTER TABLE public.box_scores ENABLE ROW LEVEL SECURITY;
 
 

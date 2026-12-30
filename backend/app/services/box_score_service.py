@@ -42,7 +42,9 @@ def _parse_summary(game_id: str, game_date: date, season: str, season_type: int)
     data = _get(f"{ESPN_SITE}/summary", {"event": game_id})
     teams = data["boxscore"]["players"]
     abbrs = [t["team"]["abbreviation"] for t in teams]
-    sides = {c["team"]["abbreviation"]: (c["homeAway"] == "home", bool(c.get("winner")))
+    # Per team: (is_home, won, points by quarter with any overtimes, e.g. [28, 31, 25, 30])
+    sides = {c["team"]["abbreviation"]: (c["homeAway"] == "home", bool(c.get("winner")),
+                                         [int(_num(ls.get("displayValue"))) for ls in c.get("linescores", [])] or None)
              for c in data["header"]["competitions"][0]["competitors"]}
     rows = []
     for i, team in enumerate(teams):
@@ -100,7 +102,7 @@ def sync_box_scores(until: Optional[date] = None, season: str = CURRENT_SEASON) 
                 with get_conn() as conn:
                     execute_values(conn.cursor(), f"""
                         INSERT INTO box_scores (game_id, game_date, season, season_type, team_abbr, opp_abbr,
-                            player_id, player_name, position, starter, {", ".join(_STAT_COLS)}, is_home, won)
+                            player_id, player_name, position, starter, {", ".join(_STAT_COLS)}, is_home, won, team_quarters)
                         VALUES %s
                         ON CONFLICT (game_id, player_id) DO NOTHING
                     """, rows)
