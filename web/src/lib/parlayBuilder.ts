@@ -14,6 +14,11 @@ const PROPS = ["PTS", "REB", "AST", "3PT", "STL", "BLK", "PTS+REB+AST"];
  *  lose had 23% of these bets under 80% of usual minutes, vs 5% otherwise. Replay since Dec 2: never
  *  fewer parlays won, about one more; not proven, tracked on new nights). */
 const TIRED_MARGIN = 5;
+/** Players whose last game was this many days or more before tonight are left out: the first game
+ *  back from an absence often comes with a minutes limit (added 2026-12-30 after CJ McCollum, out 44
+ *  days, played 18 minutes and missed; first games back after 10+ days were under 80% of usual
+ *  minutes 39% of the time vs 9% otherwise; judgment call, not proven, tracked on new nights). */
+const RETURNING_DAYS = 10;
 /** Kalshi prices a parlay below what its bets' prices multiply to; under this share, skip it. */
 export const MIN_PAYOUT_SHARE = 0.95;
 
@@ -36,12 +41,20 @@ export interface ParlayLeg {
   pageUrl?: string;    // the game and stat's page on kalshi.com
   margin: number | null;   // points his team is expected to win by (negative: lose by)
   tired: boolean;      // played yesterday and his team is expected to lose by TIRED_MARGIN+
+  daysOff: number | null;   // days from his last game to tonight (US Eastern)
+  returning: boolean;  // daysOff is RETURNING_DAYS or more
 }
 
 /** "2026-12-20" for a tip on Dec 21, US Eastern. */
 function dayBefore(tipTime: string): string {
   const day = new Date(tipTime).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
   return new Date(Date.parse(`${day}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Days from `lastGame` (YYYY-MM-DD) to the tip's day, US Eastern. */
+function daysSince(lastGame: string, tipTime: string): number {
+  const day = new Date(tipTime).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  return Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${lastGame}T12:00:00Z`)) / 86_400_000);
 }
 
 /** "26DEC12ATLPOR" from KXNBAREB-26DEC12ATLPOR-… (or a saved bet's link containing it). */
@@ -76,10 +89,10 @@ const average = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
  *  but teammates hit together slightly less often). Players in an earlier parlay are left out.
  *  Bets in `keep` stay first, and the rest are filled in around them. `props` limits the stats, e.g.
  *  ["PTS"] for the points-only parlay (2026-12-21: points lines passing the rule beat their price).
- *  `skipTired` false keeps tired underdogs in, to show what the skip left out. */
+ *  `skipTired` false keeps tired underdogs and returning players in, to show what the skips left out. */
 export function parlayLegs(data: TonightEdges, used: { games: Set<string>; players: Set<string> }, now: number, keep: ParlayLeg[] = [],
   props: readonly string[] = PROPS, skipTired = true): ParlayLeg[] {
-  const all = passingLines(data, now, props).filter((x) => !used.players.has(x.playerName) && !(x.tired && skipTired));
+  const all = passingLines(data, now, props).filter((x) => !used.players.has(x.playerName) && !((x.tired || x.returning) && skipTired));
   const legs = [...keep];
   const sameGame = (x: ParlayLeg) => legs.filter((y) => y.gameCode === x.gameCode);
   const rounds = [
@@ -91,8 +104,8 @@ export function parlayLegs(data: TonightEdges, used: { games: Set<string>; playe
   return legs;
 }
 
-/** Every line passing the rule for games not yet started, best first, tired underdogs included
- *  (flagged `tired`). Also recorded with each parlay the card builds, for the nightly analysis. */
+/** Every line passing the rule for games not yet started, best first, tired underdogs and returning
+ *  players included (flagged `tired` / `returning`). Also recorded with each parlay the card builds, for the nightly analysis. */
 export function passingLines(data: TonightEdges, now: number, props: readonly string[] = PROPS): ParlayLeg[] {
   const all: ParlayLeg[] = [];
   for (const g of data.games) {
@@ -103,6 +116,7 @@ export function passingLines(data: TonightEdges, now: number, props: readonly st
       const home = p.team_abbr === g.home_abbr, away = p.team_abbr === g.away_abbr;
       const margin = g.home_margin == null || (!home && !away) ? null : home ? g.home_margin : -g.home_margin;
       const tired = margin != null && margin <= -TIRED_MARGIN && p.last_game === dayBefore(g.tip_time);
+      const daysOff = p.last_game ? daysSince(p.last_game, g.tip_time) : null;
       const minutes = games.map((x) => x.MIN);
       if (average(minutes.slice(-3)) < MIN_MINUTES * average(minutes)) continue;
       for (const prop of props) for (const q of p.quotes[prop] ?? []) {
@@ -115,6 +129,7 @@ export function passingLines(data: TonightEdges, now: number, props: readonly st
           team: p.team_abbr, gameId: g.id, gameCode: gameCode(q.ticker), gameLabel: `${g.away_short} at ${g.home_short}`, tipTime: g.tip_time,
           playerId: p.id, playerName: p.name, prop, strike: q.strike, hits, games: games.length, last10,
           bid: q.yes_bid, ask: q.yes_ask, ticker: q.ticker, pageUrl: p.urls?.[prop], margin, tired,
+          daysOff, returning: daysOff != null && daysOff >= RETURNING_DAYS,
         });
       }
     }

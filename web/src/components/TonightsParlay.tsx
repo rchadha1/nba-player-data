@@ -109,10 +109,12 @@ export function TonightsParlay() {
   // Build another leaves out the bets shown, but when they overlap a saved parlay (e.g. the 5-bet
   // version of a saved 3), only the saved ones: the rest weren't placed (2026-12-23)
   const another = overlaps.length ? legs.filter((x) => overlaps.some((n) => saved[n].includes(x.ticker))) : legs;
-  // Bets the rule would have picked without the skip of tired underdogs (shown, and kept in the notes)
+  // Bets the rule would have picked without the skips of tired underdogs and returning players
+  // (shown, and kept in the notes)
   const leftOut = data?.status === "ok" && legs.length
-    ? parlayLegs(data, used, builtAt, [], MODE_PROPS[mode], false).slice(0, legs.length).filter((x) => x.tired) : [];
+    ? parlayLegs(data, used, builtAt, [], MODE_PROPS[mode], false).slice(0, legs.length).filter((x) => x.tired || x.returning) : [];
   const betText = (x: ParlayLeg) => `${x.playerName} ${x.strike + 0.5}+ ${x.prop}`;
+  const leftTired = leftOut.filter((x) => x.tired), leftReturning = leftOut.filter((x) => !x.tired);
 
   // Record every suggestion (build, refresh, Build another, swap, mode switch) with all the lines
   // passing the rule right then, so the nightly analysis grades what the card showed (2026-12-27)
@@ -174,7 +176,7 @@ export function TonightsParlay() {
           prop:        x.prop,
           line:        x.strike,
           pick:        "OVER" as const,
-          notes:       `Kalshi YES ${x.prop} ${x.strike + 0.5}+ @ ${Math.round(x.ask * 100)}¢ · $${stakeValue} combo pays ${money(payoutValue)}${mode === "points" ? " · points only" : ""}${swapped ? " · swapped" : ""}${leftOut.length ? ` · tired skip left out ${leftOut.map(betText).join(", ")}` : ""}`,
+          notes:       `Kalshi YES ${x.prop} ${x.strike + 0.5}+ @ ${Math.round(x.ask * 100)}¢ · $${stakeValue} combo pays ${money(payoutValue)}${mode === "points" ? " · points only" : ""}${swapped ? " · swapped" : ""}${leftTired.length ? ` · tired skip left out ${leftTired.map(betText).join(", ")}` : ""}${leftReturning.length ? ` · returning skip left out ${leftReturning.map(betText).join(", ")}` : ""}`,
           kalshi_url:  x.pageUrl && kalshiOrderUrl(x.pageUrl, { ticker: x.ticker, side: "YES" }),
         })),
       });
@@ -267,7 +269,7 @@ export function TonightsParlay() {
           )}
           {leftOut.length > 0 && (
             <p className="px-4 pt-2 text-xs text-muted-foreground">
-              Left out: {leftOut.map((x) => `${betText(x)} (played yesterday, team expected to lose by ${Math.round(-x.margin!)})`).join("; ")}.
+              Left out: {leftOut.map((x) => `${betText(x)} (${x.tired ? `played yesterday, team expected to lose by ${Math.round(-x.margin!)}` : `first game in ${x.daysOff} days, minutes may be limited`})`).join("; ")}.
             </p>
           )}
           {absenceError && (
