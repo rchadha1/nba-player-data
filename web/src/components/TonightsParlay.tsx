@@ -158,8 +158,9 @@ export function TonightsParlay() {
     setPayout("");
   }
 
-  async function save() {
-    if (!requireLogin()) return;
+  /** Saves the parlay shown to the Picks page. True when it was saved. */
+  async function save(): Promise<boolean> {
+    if (!requireLogin()) return false;
     setSaving(true);
     setError("");
     try {
@@ -181,11 +182,20 @@ export function TonightsParlay() {
         })),
       });
       setSaved((all) => ({ ...all, [name]: legs.map((x) => x.ticker) }));
+      return true;
     } catch {
       setError("Couldn't save this parlay. Check your Picks page before trying again, in case it was saved.");
+      return false;
     } finally {
       setSaving(false);
     }
+  }
+
+  // What the next parlay leaves out: the bets shown (or, overlapping a saved parlay, its saved ones)
+  const nextUsed = { games: [...used.games, ...another.map((x) => x.gameCode)], players: [...used.players, ...another.map((x) => x.playerName)] };
+  // So a placed parlay isn't left unsaved when going on to the next one (2026-12-31)
+  async function saveAndBuild() {
+    if (await save()) await build(nextUsed);
   }
 
   const reuseButton = <button onClick={() => build(undefined, true)} className="underline underline-offset-2 hover:text-foreground">Use them again</button>;
@@ -334,7 +344,8 @@ export function TonightsParlay() {
             )}
             <div className="flex flex-wrap gap-2">
               {!savedAs && <button onClick={save} disabled={!offered || saving} className={button}>{saving ? "Saving…" : "I placed it, save to Picks"}</button>}
-              <button onClick={() => build({ games: [...used.games, ...another.map((x) => x.gameCode)], players: [...used.players, ...another.map((x) => x.playerName)] })} className={button}>Build another</button>
+              {!savedAs && <button onClick={saveAndBuild} disabled={!offered || saving} className={button}>I placed it, save and build another</button>}
+              <button onClick={() => build(nextUsed)} disabled={saving} className={button}>{savedAs ? "Build another" : "Skip, build another"}</button>
             </div>
           </div>
           <p className="px-4 py-2 text-[11px] text-muted-foreground border-t">
