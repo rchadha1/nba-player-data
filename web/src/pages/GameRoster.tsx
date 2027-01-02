@@ -278,7 +278,7 @@ export default function GameRosterPage() {
               )}
               <div className="font-bold text-sm">{game.away_short}</div>
               {game.away_record && <div className="text-xs text-muted-foreground">{game.away_record}</div>}
-              {game.status_state !== "pre" && <div className="text-2xl font-extrabold">{game.away_score}</div>}
+              {game.status_state === "post" && <div className="text-2xl font-extrabold">{game.away_score}</div>}
             </div>
 
             <div className="flex flex-col items-center gap-1">
@@ -302,7 +302,7 @@ export default function GameRosterPage() {
               )}
               <div className="font-bold text-sm">{game.home_short}</div>
               {game.home_record && <div className="text-xs text-muted-foreground">{game.home_record}</div>}
-              {game.status_state !== "pre" && <div className="text-2xl font-extrabold">{game.home_score}</div>}
+              {game.status_state === "post" && <div className="text-2xl font-extrabold">{game.home_score}</div>}
             </div>
           </div>
         </div>

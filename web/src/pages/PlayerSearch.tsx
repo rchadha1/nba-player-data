@@ -42,7 +42,7 @@ function GameCard({ game, onClick }: { game: TodayGame; onClick: () => void }) {
           )}
           <span className="text-xs font-bold">{game.away_short}</span>
           {game.away_record && <span className="text-[10px] text-muted-foreground">{game.away_record}</span>}
-          {!isPre && <span className="text-xl font-extrabold">{game.away_score}</span>}
+          {isFinal && <span className="text-xl font-extrabold">{game.away_score}</span>}
         </div>
 
         <div className="text-muted-foreground/40 text-sm font-light">vs</div>
@@ -55,7 +55,7 @@ function GameCard({ game, onClick }: { game: TodayGame; onClick: () => void }) {
           )}
           <span className="text-xs font-bold">{game.home_short}</span>
           {game.home_record && <span className="text-[10px] text-muted-foreground">{game.home_record}</span>}
-          {!isPre && <span className="text-xl font-extrabold">{game.home_score}</span>}
+          {isFinal && <span className="text-xl font-extrabold">{game.home_score}</span>}
         </div>
       </div>
 
